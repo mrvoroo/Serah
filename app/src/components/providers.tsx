@@ -9,6 +9,7 @@ import { UpdateBanner } from "@/components/update-banner";
 import { listenForNotifySounds } from "@/lib/notify-sounds";
 import "@/lib/tour/mocks";
 import { listenInstall } from "@/lib/install";
+import { TourProvider } from "@/components/tour/tour-provider";
 
 // حدث التثبيت بيطلع مرة واحدة عند التحميل، فنمسكه قبل أي صفحة
 listenInstall();
@@ -26,7 +27,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange storageKey="serah-theme">
       <TierProvider>
         <ViewAsBanner />
-        <SmoothScroll>{children}</SmoothScroll>
+        <TourProvider><SmoothScroll>{children}</SmoothScroll></TourProvider>
         <UpdateBanner />
         <Toaster position="top-center" dir="rtl" richColors />
       </TierProvider>

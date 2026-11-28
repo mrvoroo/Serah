@@ -1,4 +1,5 @@
 "use client";
+import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { Bar, BarChart, Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -52,6 +53,7 @@ export default function TeacherHome() {
 
   return (
     <div className="flex flex-col gap-4">
+      <TourCard />
       <BlurFade>
         <div className="relative flex items-center gap-3 overflow-hidden rounded-[28px] bg-hero p-5 text-white shadow-soft">
           {/* بيانات لسه بتتحمل → ترحّب، مسودات تنتظر المراجعة → تتأمل، كله منشور → مسرورة */}

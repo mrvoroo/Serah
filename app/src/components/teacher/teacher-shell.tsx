@@ -1,4 +1,5 @@
 "use client";
+import { guardNav } from "@/components/tour/nav-guard";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -69,7 +70,7 @@ function NavList({ onNavigate, id, role }: { onNavigate?: () => void; id: string
         const on = exact ? path === bare || path === n.href : path === bare || path.startsWith(n.href); // حتى لا يُضاء «جدول الصلوات» داخل «محتوى الصلاة»
         const Icon = n.icon;
         return (
-          <Link key={n.href} href={n.href} onClick={onNavigate} aria-current={on ? "page" : undefined}
+          <Link key={n.href} href={n.href} data-tour={`nav:${n.href}`} onClick={(e) => { guardNav(n.href)(e); if (!e.defaultPrevented) onNavigate?.(); }} aria-current={on ? "page" : undefined}
             className={cn("relative flex h-12 items-center gap-3 rounded-2xl px-4 font-bold transition-colors", on ? "text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
             {on && <motion.span layoutId={`t-nav-${id}`} className="absolute inset-0 rounded-2xl bg-hero" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
             <Icon className="relative size-5" /><span className="relative">{n.label}</span>
@@ -102,7 +103,7 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-background/80 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-2">
             <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger render={<button type="button" aria-label="فتح القائمة" className="grid size-11 place-items-center rounded-2xl bg-secondary lg:hidden"><Menu className="size-5" /></button>} />
+              <SheetTrigger render={<button type="button" aria-label="فتح القائمة" data-tour="menu" className="grid size-11 place-items-center rounded-2xl bg-secondary lg:hidden"><Menu className="size-5" /></button>} />
               <SheetContent side="right" className="w-72 gap-4 overflow-hidden p-4">
                 <SheetHeader className="p-0"><SheetTitle className="sr-only">القائمة</SheetTitle><Brand role={role} /></SheetHeader>
                 <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"><NavList id="sheet" role={role} onNavigate={() => setOpen(false)} /></div>

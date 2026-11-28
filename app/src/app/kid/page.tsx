@@ -1,4 +1,5 @@
 "use client";
+import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
 import { ArrowLeft, Bell, Play, X } from "lucide-react";
 import { useState } from "react";
@@ -56,6 +57,7 @@ export default function KidHome() {
 
   return (
     <div className="flex flex-col gap-4">
+      <TourCard />
       <LiveBanner teacher={false} />
       <BlurFade delay={0.05}>
         <section className="relative overflow-hidden rounded-[32px] bg-hero p-5 text-white shadow-soft">

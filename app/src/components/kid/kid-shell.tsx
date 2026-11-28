@@ -1,4 +1,5 @@
 "use client";
+import { guardNav } from "@/components/tour/nav-guard";
 import { disablePush } from "@/lib/push";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -90,7 +91,7 @@ export function KidShell({ children }: { children: ReactNode }) {
             const on = n.href === "/kid/" ? path === "/kid" || path === "/kid/" : path.startsWith(n.href.replace(/\/$/, ""));
             const Icon = n.icon;
             return (
-              <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} aria-label={n.label} className="relative flex h-12 flex-1 items-center justify-center gap-1.5 rounded-[20px] text-sm font-bold">
+              <Link key={n.href} href={n.href} data-tour={`nav:${n.href}`} onClick={guardNav(n.href)} aria-current={on ? "page" : undefined} aria-label={n.label} className="relative flex h-12 flex-1 items-center justify-center gap-1.5 rounded-[20px] text-sm font-bold">
                 {on && <motion.span layoutId="kid-nav" className="absolute inset-0 rounded-[20px] bg-hero" transition={animate ? { type: "spring", stiffness: 420, damping: 32 } : { duration: 0 }} />}
                 <Icon className={cn("relative size-5", on ? "text-white" : "text-muted-foreground")} />
                 <span className={cn("relative", on ? "text-white" : "sr-only")}>{n.label}</span>
