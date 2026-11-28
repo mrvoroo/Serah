@@ -4,6 +4,7 @@ import "./teacher-students";
 import "./teacher-work";
 import "./admin";
 import "./parent";
+import "./kid";
 import { endSandbox, registerMocks, startSandbox } from "@/lib/tour/sandbox";
 import { api, session } from "@/lib/api";
 

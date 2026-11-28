@@ -102,7 +102,7 @@ export default function KidTasks() {
                           <button type="button" disabled={busy === a.assignment_id} onClick={() => mark(a, false)} className="p-2 text-sm font-bold text-muted-foreground underline">{g("لسه مخلصتش؟ شيل العلامة", "لسه مخلصتيش؟ شيلي العلامة")}</button>
                         </div>
                       ) : (
-                        <button type="button" disabled={busy === a.assignment_id} onClick={() => mark(a, true)}
+                        <button type="button" data-tour="task-done" disabled={busy === a.assignment_id} onClick={() => mark(a, true)}
                           className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-gold text-lg font-extrabold text-[#3A2400] btn-3d transition-transform active:scale-95">
                           {busy === a.assignment_id ? <Loader2 className="animate-spin" /> : <Circle className="size-6" />} أنجزت
                         </button>

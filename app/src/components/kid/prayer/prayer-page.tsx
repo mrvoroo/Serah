@@ -174,7 +174,7 @@ export function PrayerPage() {
             const d = iso(days[0]), done = (log[d] ?? []).includes(p), ok = canMark(d, p), isNext = d === today && p === next, wait = !ready(d);
             return (
               <motion.li key={p} initial={animate ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-                <button type="button" aria-pressed={done} disabled={!ok || wait || busy === d + p} onClick={() => toggle(d, p)}
+                <button type="button" data-tour="prayer-mark" aria-pressed={done} disabled={!ok || wait || busy === d + p} onClick={() => toggle(d, p)}
                   aria-label={`${done ? "ألغِ" : g("صلّيت", "صلّيتِ")} ${PRAYER_NAMES[p]}`}
                   className={cn("flex w-full items-center gap-3 rounded-[24px] border p-4 text-start shadow-soft transition sm:flex-col sm:text-center",
                     done ? "border-emerald-500/50 bg-emerald-500/10" : "bg-card", isNext && "ring-2 ring-gold", !ok && "opacity-60")}>

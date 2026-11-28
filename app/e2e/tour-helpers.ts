@@ -19,6 +19,9 @@ export async function backend(page: Page, user: object, opts: { progress?: unkno
     if (b.action === "dashboard") data = { students: 1, lectures: 0, published: 0, drafts: 0, attendance: [], top: [] };
     if (b.action === "me") data = { points: 0, attended: [], rank: 1, total: 1 };
     if (b.action === "salahExtras") data = { videos: {}, azkar: [] };
+    if (b.action === "games") data = { prophets: 25, need: [3, 5, 7], stars: 2, progress: [] };
+    if (b.action === "garden") data = { items: [], juz: false };
+    if (b.action === "prayerLog") data = { days: {} };
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
   });
   await page.addInitScript((u) => { if (!localStorage.getItem("serah_token")) { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); localStorage.setItem("serah_class", "C1"); } }, user);

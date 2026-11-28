@@ -40,7 +40,7 @@ export function GardenGrid({ data, onPick, busy }: { data: Garden; onPick: (n: n
         const it = map.get(s.n), st = stageOf(it?.reviews ?? 0, !!it?.confirmed);
         return (
           <li key={s.n}>
-            <button type="button" data-testid="tree" data-surah={s.n} onClick={() => onPick(s.n)} aria-label={`سورة ${s.name}: ${STAGE_NAME[st]}`}
+            <button type="button" data-testid="tree" data-tour="garden-tree" data-surah={s.n} onClick={() => onPick(s.n)} aria-label={`سورة ${s.name}: ${STAGE_NAME[st]}`}
               className={cn("flex w-full flex-col items-center gap-0.5 rounded-[22px] border bg-card p-2 text-center shadow-soft transition active:scale-95", st === 4 && "border-emerald-500/70 bg-emerald-500/5")}>
               {busy === s.n ? <Loader2 className="my-6 size-6 animate-spin" /> : <Tree stage={st} size={64} />}
               <span className="text-sm font-bold"><SurahName name={s.name} /></span>
@@ -101,7 +101,7 @@ export function KidGarden() {
           <p className="text-center text-sm font-bold">{ar(it?.reviews ?? 0)} مراجعة{it?.last_day === today ? ` — ${g("راجعتها", "راجعتيها")} النهارده ✓` : ""}</p>
           <DialogFooter className="gap-2">
             <Link href="/kid/quran/" className={buttonVariants({ variant: "secondary", size: "lg2" })}><BookOpen /> {g("افتح", "افتحي")} المصحف</Link>
-            <Button variant="hero" size="lg2" disabled={busy || it?.last_day === today} onClick={() => void review()}>{busy ? <Loader2 className="animate-spin" /> : <Check />} راجعتها</Button>
+            <Button variant="hero" size="lg2" data-tour="garden-review" disabled={busy || it?.last_day === today} onClick={() => void review()}>{busy ? <Loader2 className="animate-spin" /> : <Check />} راجعتها</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
