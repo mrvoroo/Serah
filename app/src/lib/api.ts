@@ -1,4 +1,6 @@
 // الاتصال بالخلفية (Google Apps Script). الطلب بصيغة نص عادي لتجنب طلب preflight.
+import { endSandbox, sandboxApi } from "@/lib/tour/sandbox";
+
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ??
   "https://script.google.com/macros/s/AKfycbz5QzGujgyndr_k1QpuFkPBQTjgA-KkxQoP9WOBV66-6pi5X-o4Q4JWLiJauDR2Xt39/exec";
@@ -26,6 +28,7 @@ export const session = {
   save: (d: { token: string; user: User }) => { safeSet(TOKEN_KEY, d.token); safeSet(USER_KEY, JSON.stringify(d.user)); },
   // الخروج يمسح بيانات صاحب الحساب من الجهاز (سجل الصلوات، اختيار الفصل، نصوص الإشعارات باسمه)
   clear: () => {
+    endSandbox(); // الخروج أثناء رحلة التعلّم يمسح بيانات التجربة ويرجّع الكاش كما كان
     safeSet(TOKEN_KEY, null); safeSet(USER_KEY, null);
     try { Object.keys(localStorage).filter((k) => k.startsWith("serah_plog:") || k.startsWith("serah_me:") || k === "serah_parent_kid" || k === "serah_class" || k === "serah_q_prefs_t").forEach((k) => localStorage.removeItem(k)); } catch { /* لا شيء */ }
     try { void caches.delete("serah-notify"); } catch { /* لا شيء */ }
@@ -52,6 +55,10 @@ export const logoutReason = () => safeGet(LOGOUT_REASON) ?? "";
 export const clearLogoutReason = () => safeSet(LOGOUT_REASON, null);
 
 export async function api<T = unknown>(action: string, params: Record<string, unknown> = {}): Promise<T> {
+  // وضع التجربة (رحلة التعلّم): المحاكاة أو قراءة مسموحة فقط، وأي شيء آخر ممنوع
+  const sb = await sandboxApi(action, params);
+  if (sb.kind === "handled") { if (sb.value instanceof Error) throw new ApiError(sb.value.message); return sb.value as T; }
+  if (sb.kind === "blocked") throw new ApiError("الحاجة دي مش متاحة في التجربة");
   let res: Response;
   try {
     res = await fetch(API_URL, {

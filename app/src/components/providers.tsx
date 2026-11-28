@@ -7,6 +7,7 @@ import { SmoothScroll } from "@/components/smooth-scroll";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { UpdateBanner } from "@/components/update-banner";
 import { listenForNotifySounds } from "@/lib/notify-sounds";
+import "@/lib/tour/mocks";
 
 export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {

@@ -3,6 +3,8 @@ import { api } from "@/lib/api";
 
 // رفع على دفعات (8 ميجا) إلى جلسة رفع متصلة على درايف — يكمل حتى لو النت ضعيف
 export async function putChunks(url: string, file: File, onProgress: (p: number) => void): Promise<string> {
+  // وضع التجربة: رابط الرفع وهمي، نحاكي التقدم ولا نرفع شيئًا
+  if (url.startsWith("sandbox:")) { for (const p of [30, 70, 100]) { await new Promise((r) => setTimeout(r, 250)); onProgress(p); } return "sandbox-file"; }
   const CH = 8 * 1024 * 1024; let start = 0, tries = 0;
   while (start < file.size) {
     const end = Math.min(start + CH, file.size);
