@@ -5,7 +5,7 @@ import { backend, TEACHER } from "./tour-helpers";
 const TEST_STAGES = [
   { id: "x-one", title: "مرحلة أولى", icon: "star", practice: false, pages: ["/teacher/settings/"], steps: [
     { kind: "say", text: "أهلًا! دي خطوة كلام" },
-    { kind: "point", target: "settings-tour", text: "اضغطي هنا" },
+    { kind: "point", target: "settings-code", text: "اضغطي هنا" },
     { kind: "point", target: "no-such-thing", text: "عنصر مش موجود" },
     { kind: "done", text: "خلصتي" },
   ] },
@@ -44,7 +44,7 @@ test.describe("مشغّل رحلة التعلّم", () => {
     await page.getByTestId("tour-next").click();
     await expect(page.getByTestId("tour-text")).toHaveText("اضغطي هنا");
     await expect(page.getByTestId("tour-hole")).toBeVisible();
-    await page.locator('[data-tour="settings-tour"]').click();
+    await page.locator('[data-tour="settings-code"]').click();
     await expect(page.getByTestId("tour-text")).toHaveText("عنصر مش موجود");
     await expect(page.getByTestId("tour-hole")).toHaveCount(0);
     await expect(page.getByTestId("tour-next")).toBeVisible({ timeout: 4000 });
@@ -101,4 +101,14 @@ test.describe("مشغّل رحلة التعلّم", () => {
     await expect(page.getByText("خلّصي التجربة الأول")).toBeVisible();
     await expect(page).toHaveURL(/\/teacher\/students\/$/);
   });
+});
+
+test("نداءين «التالي» في نفس اللحظة (الودجت والسؤال الدوري) يقدّموا خطوة واحدة بس", async ({ page }) => {
+  await backend(page, TEACHER, { progress: { done: [], skipped: [], current: "", hidden: false, welcomed: true } });
+  await page.goto("/Serah/teacher/settings/");
+  await load(page);
+  await startStage(page, "x-one");
+  await expect(page.getByTestId("tour-text")).toHaveText("أهلًا! دي خطوة كلام");
+  await page.evaluate(() => { const t = (window as unknown as { __tour: { next: () => void } }).__tour; t.next(); t.next(); });
+  await expect(page.getByTestId("tour-text")).toHaveText("اضغطي هنا");
 });

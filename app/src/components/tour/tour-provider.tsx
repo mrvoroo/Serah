@@ -91,6 +91,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   const persist = useCallback((p: TourProgress) => { setProgress(p); return saveProgress(p); }, []);
   const setActive = (a: Active | null) => { writeActive(a); setActiveRef(a); };
+  // كل خطوة تتقدم مرة واحدة بس (الودجت والسؤال الدوري ممكن ينادوا «التالي» في نفس اللحظة فيتخطّوا «خلصت»)
 
   const stageById = useCallback((id: string) => stages.find((s) => s.id === id), [stages]);
   const statusOf = useCallback((id: string) => {
@@ -154,6 +155,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   const next = useCallback(() => {
     const a = readActive(); if (!a || !active) return;
+    // نداء جاي من خطوة قديمة (اتقدمت خلاص) يتجاهل
+    if (a.stageId !== active.stage.id || a.index !== active.index) return;
     if (a.index + 1 >= active.steps.length) return close("done");
     setActive({ ...a, index: a.index + 1 });
   }, [active, close]);

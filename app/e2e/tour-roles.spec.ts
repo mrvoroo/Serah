@@ -19,7 +19,11 @@ const GIRL = { ...BOY, user_id: "S2", name: "مريم", gender: "f" };
 async function begin(page: Page, id: string) {
   await page.waitForFunction(() => !!(window as unknown as { __tour?: { state: () => { stages: string[] } } }).__tour?.state().stages.length);
   await page.evaluate((x) => (window as unknown as { __tour: { start: (i: string) => void } }).__tour.start(x), id);
+  // مرحلة التجربة بتعمل تحميل كامل للصفحة: نستنى شريط التجربة بعد التحميل قبل أي ضغطة
+  const practice = ([...teacher, ...admin, ...parent, ...kid] as S[]).find((s) => s.id === id)?.practice;
+  if (practice) await expect(page.getByTestId("sandbox-banner")).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId("tour-bubble")).toBeVisible({ timeout: 30000 });
+  if (practice) await page.waitForLoadState("networkidle").catch(() => {});
 }
 // يمشي المرحلة لآخرها بالتالي/التخطي، ويرجّع النصوص اللي ظهرت
 async function walk(page: Page) {
