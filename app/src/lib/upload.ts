@@ -1,8 +1,18 @@
 "use client";
 import { api } from "@/lib/api";
 
+// رفع شغال دلوقتي؟ (رحلة التعلّم ما تعملش تحميل كامل يقطعه)
+let busy = 0;
+export const uploadBusy = () => busy > 0;
+
 // رفع على دفعات (8 ميجا) إلى جلسة رفع متصلة على درايف — يكمل حتى لو النت ضعيف
 export async function putChunks(url: string, file: File, onProgress: (p: number) => void): Promise<string> {
+  // وضع التجربة: رابط الرفع وهمي، نحاكي التقدم ولا نرفع شيئًا
+  if (url.startsWith("sandbox:")) { for (const p of [30, 70, 100]) { await new Promise((r) => setTimeout(r, 250)); onProgress(p); } return "sandbox-file"; }
+  busy++;
+  try { return await putAll(url, file, onProgress); } finally { busy--; }
+}
+async function putAll(url: string, file: File, onProgress: (p: number) => void): Promise<string> {
   const CH = 8 * 1024 * 1024; let start = 0, tries = 0;
   while (start < file.size) {
     const end = Math.min(start + CH, file.size);

@@ -1,4 +1,5 @@
 "use client";
+import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
 import { ArrowLeft, Bell, Play, X } from "lucide-react";
 import { useState } from "react";
@@ -56,6 +57,7 @@ export default function KidHome() {
 
   return (
     <div className="flex flex-col gap-4">
+      <TourCard />
       <LiveBanner teacher={false} />
       <BlurFade delay={0.05}>
         <section className="relative overflow-hidden rounded-[32px] bg-hero p-5 text-white shadow-soft">
@@ -63,7 +65,7 @@ export default function KidHome() {
             <KidBuddy mood="happy" size={110} />
             <div className="flex-1">
               <p className="text-white/80">السلام عليكم</p>
-              <h1 className="font-heading text-3xl font-extrabold">يا {user?.name ?? g("بطل", "بطلة")}!</h1>
+              <h1 className="font-heading text-3xl font-extrabold">يا {user?.name ?? g("بطل", "قمورة")}!</h1>
               <p className="mt-1 text-white/85">{newOnes > 0 ? (newOnes === 1 ? "عندك محاضرة جديدة تستناك" : `عندك ${newOnes.toLocaleString("ar-EG")} ${newOnes <= 10 ? "محاضرات جديدة" : "محاضرة جديدة"} تستناك`) : g("جاهز لمغامرة جديدة؟", "جاهزة لمغامرة جديدة؟")}</p>
             </div>
           </div>

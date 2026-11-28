@@ -280,7 +280,7 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
         <button type="button" aria-label="الآية التالية" disabled={!ayahs || current >= total} onClick={() => play(Math.min(total, current + 1))} className="grid size-11 place-items-center rounded-full bg-secondary disabled:opacity-40"><SkipBack className="size-5" /></button>
         <div className="min-w-0 flex-1 text-sm">
           {phase === "turn" ? (
-            <p role="status" className="flex items-center gap-1 font-heading text-base font-extrabold text-gold"><Mic className="size-5" /> {g("دورك يا بطل!", "دورك يا بطلة!")} {arNum(left)}</p>
+            <p role="status" className="flex items-center gap-1 font-heading text-base font-extrabold text-gold"><Mic className="size-5" /> {g("دورك يا بطل!", "دورك يا قمورة!")} {arNum(left)}</p>
           ) : (
             <><p className="truncate font-bold">{reciter.name}</p><p className="text-muted-foreground">{ayahs ? label : "…"}</p></>
           )}

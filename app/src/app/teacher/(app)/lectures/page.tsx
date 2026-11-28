@@ -70,12 +70,12 @@ export default function TeacherLectures() {
                 </div>
                 <AudioPlayer id={l.audio_file_id} />
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="lg2" className="flex-1" aria-label={`تعديل ${l.title}`} onClick={() => setEditing(l)}><Pencil /> تعديل والصور</Button>
+                  <Button variant="secondary" size="lg2" className="flex-1" data-tour="lectures-edit" aria-label={`تعديل ${l.title}`} onClick={() => setEditing(l)}><Pencil /> تعديل والصور</Button>
                   {(l.status === "draft" || isAdmin) && <Button variant="ghost" size="icon-xl" className="text-destructive" aria-label={`حذف ${l.title}`} onClick={() => setDelFor(l)}><Trash2 /></Button>}
                 </div>
                 <label className="flex items-center justify-between rounded-2xl bg-secondary/50 p-3 font-bold">
                   تمت المراجعة — ظاهرة للأطفال
-                  <Switch checked={l.status === "published"} disabled={pending === l.lecture_id} onCheckedChange={(v) => toggle(l, v)} />
+                  <Switch data-tour="lectures-publish" checked={l.status === "published"} disabled={pending === l.lecture_id} onCheckedChange={(v) => toggle(l, v)} />
                 </label>
               </li>
             </BlurFade>

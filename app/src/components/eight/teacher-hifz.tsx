@@ -114,7 +114,7 @@ export function TeacherHifz() {
           <DialogFooter>
             {it?.confirmed
               ? <Button variant="destructive" size="lg2" disabled={busy !== null} onClick={() => pick && void confirm(pick, false)}>إلغاء التأكيد</Button>
-              : <Button variant="hero" size="lg2" disabled={busy !== null} onClick={() => pick && void confirm(pick, true)}>{busy !== null ? <Loader2 className="animate-spin" /> : <Check />} تأكيد الحفظ</Button>}
+              : <Button variant="hero" size="lg2" data-tour="hifz-confirm" disabled={busy !== null} onClick={() => pick && void confirm(pick, true)}>{busy !== null ? <Loader2 className="animate-spin" /> : <Check />} تأكيد الحفظ</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -168,7 +168,7 @@ export function TeacherRecitations() {
               <AudioPlayer id={r.file_id} />
               {r.note && <p className="text-sm text-muted-foreground">ملاحظتك: {r.note}</p>}
               <div className="flex gap-2">
-                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
+                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" data-tour="recite-review" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
                 <Button variant="ghost" size="lg2" className="text-destructive" onClick={() => void del(r)}>حذف</Button>
               </div>
             </li>
@@ -191,7 +191,7 @@ export function TeacherRecitations() {
               <Textarea value={edit.note} maxLength={300} rows={3} onChange={(e) => setEdit({ ...edit, note: e.target.value })} placeholder="مثال: ما شاء الله، انتبه لمدّ «الضالين»" aria-label="الملاحظة" />
             </div>
           )}
-          <DialogFooter><Button variant="hero" size="lg2" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} حفظ</Button></DialogFooter>
+          <DialogFooter><Button variant="hero" size="lg2" data-tour="recite-save" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} حفظ</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

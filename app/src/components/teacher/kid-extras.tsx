@@ -45,7 +45,7 @@ export function ParentCodeDialog({ kid, onClose }: { kid: Kid | null; onClose: (
             <Button variant="hero" size="lg2" onClick={copy}><Copy /> نسخ الكود</Button>
           </div>
         ) : (
-          <Button variant="hero" size="lg2" disabled={busy} onClick={issue}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />} {links.data?.code_expires_at ? "كود جديد (يلغي السابق)" : "إصدار كود"}</Button>
+          <Button variant="hero" size="lg2" data-tour="parent-issue" disabled={busy} onClick={issue}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />} {links.data?.code_expires_at ? "كود جديد (يلغي السابق)" : "إصدار كود"}</Button>
         )}
         <div className="flex flex-col gap-2">
           <p className="text-sm font-bold">أولياء الأمور المربوطون</p>
@@ -87,7 +87,7 @@ export function AchievementDialog({ kid, onClose, onSaved }: { kid: Kid | null; 
           <div className="grid gap-1.5"><Label htmlFor="ach-title">{kind === "surah" ? "اسم السورة أو الجزء" : "الحديث أو عنوانه"}</Label>
             <Input id="ach-title" value={title} maxLength={60} placeholder={kind === "surah" ? "مثال: سورة النبأ" : "مثال: إنما الأعمال بالنيات"} onChange={(e) => setTitle(e.target.value)} className="h-12 rounded-xl text-base" /></div>
         </form>
-        <DialogFooter><Button type="submit" form="ach-form" variant="hero" size="lg2" disabled={!title.trim() || busy}>{busy && <Loader2 className="animate-spin" />} تسجيل</Button></DialogFooter>
+        <DialogFooter><Button type="submit" form="ach-form" variant="hero" size="lg2" data-tour="ach-save" disabled={!title.trim() || busy}>{busy && <Loader2 className="animate-spin" />} تسجيل</Button></DialogFooter>
         {items.length > 0 && (
           <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
             {items.map((a) => (

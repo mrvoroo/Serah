@@ -2132,6 +2132,99 @@ test('نجوم الأذكار والأدعية: يوم الطفل فقط حسب 
   } finally { Date.now = realNow; }
 });
 
+
+/* ============ رحلة التعلّم ============ */
+test('رحلة التعلّم: tourGet فاضي ثم tourSave ثم tourGet، وولي الأمر والطفل يقدروا', () => {
+  const { t, tok } = journeySetup();
+  t.call('ping');
+  assert.strictEqual(t.call('tourGet', {}, tok.teacher).data.progress, null);
+  const p = { done: ['t-welcome'], skipped: ['t-install'], current: 't-push', hidden: false, welcomed: true, updated_at: 0 };
+  assert.ok(t.call('tourSave', { progress: p }, tok.teacher).ok);
+  assert.deepStrictEqual(t.call('tourGet', {}, tok.teacher).data.progress, p);
+  assert.ok(t.call('tourSave', { progress: { done: ['k-welcome'], skipped: [], current: 'k-journey', hidden: false, welcomed: true } }, tok.student).ok);
+  assert.strictEqual(t.call('tourGet', {}, tok.student).data.progress.current, 'k-journey');
+  assert.strictEqual(t.call('tourGet', {}, tok.teacher).data.progress.current, 't-push', 'per user');
+  const par = parentOf(t, tok.teacher, 'S1', 'أم يوسف');
+  assert.ok(t.call('tourSave', { progress: { done: [], skipped: [], current: 'p-welcome', hidden: false, welcomed: true } }, par).ok);
+  assert.strictEqual(t.call('tourGet', {}, par).data.progress.current, 'p-welcome');
+});
+
+test('tourSave يرفض معرّفات غريبة ويقص الطول', () => {
+  const { t, tok } = journeySetup();
+  t.call('ping');
+  const many = Array.from({ length: 80 }, (_, i) => 's' + i);
+  t.call('tourSave', { progress: { done: ['t-welcome', '<x>', '=HYPERLINK("e")', ...many], skipped: [{}], current: '<b>', hidden: 'yes', welcomed: 1 } }, tok.teacher);
+  const g = t.call('tourGet', {}, tok.teacher).data.progress;
+  assert.ok(g.done.includes('t-welcome') && !g.done.includes('<x>') && !g.done.some(x => /HYPER/.test(x)));
+  assert.ok(g.done.length <= 40);
+  assert.deepStrictEqual(g.skipped, []);
+  assert.strictEqual(g.current, '');
+  assert.strictEqual(g.hidden, true); assert.strictEqual(g.welcomed, true);
+  assert.ok(!t.call('tourSave', {}, tok.teacher).ok, 'progress required');
+});
+
+test('تجربة البوت: تسجيل بعد tourTg start لا ينشئ محاضرة ولا إشعار، وtourTg يرجّع practice', () => {
+  const { t, tok, send, last } = botSetup();
+  t.call('seedProphets', { list: SEED }, tok.admin);
+  send(1, '/start ' + t.call('tgLinkToken', {}, tok.admin).data.url.split('=')[1]);
+  assert.deepStrictEqual(t.call('tourTg', {}, tok.teacher).data, { linked: false, practice: false });
+  send(2, '/start ' + t.call('tgLinkToken', {}, tok.teacher).data.url.split('=')[1]);
+  assert.deepStrictEqual(t.call('tourTg', { start: true }, tok.teacher).data, { linked: true, practice: false });
+  const lectures = t.call('lectures', {}, tok.admin).data.length;
+  const toAdmin = t.tg.filter(x => String(x.chat_id) === '1').length;
+  const fetches = t.fetches.length;
+  send(2, { voice: { file_id: 'v1', duration: 12, file_size: 1000 } });
+  assert.match(last(2).text, /تسجيل تجريبي/);
+  assert.strictEqual(t.call('lectures', {}, tok.admin).data.length, lectures, 'no lecture');
+  assert.strictEqual(t.tg.filter(x => String(x.chat_id) === '1').length, toAdmin, 'no admin push');
+  assert.ok(!t.fetches.slice(fetches).some(f => /getFile|\/file\/bot/.test(String(f.url || f))), 'file not downloaded');
+  assert.deepStrictEqual(t.call('tourTg', {}, tok.teacher).data, { linked: true, practice: true });
+});
+
+test('تجربة البوت: التسجيل التاني بعد التجربة يرجع رفع حقيقي', () => {
+  const { t, tok, send, buttons } = botSetup();
+  t.call('seedProphets', { list: SEED }, tok.admin);
+  send(2, '/start ' + t.call('tgLinkToken', {}, tok.teacher).data.url.split('=')[1]);
+  t.call('tourTg', { start: true }, tok.teacher);
+  send(2, { voice: { file_id: 'v1', duration: 12, file_size: 1000 } });
+  send(2, { voice: { file_id: 'v2', duration: 60, file_size: 1000 } });
+  assert.ok(buttons(2).includes('نوح'), 'real upload flow continues');
+});
+
+test('تجربة البوت: لا تعترض رفعًا حقيقيًّا في منتصفه', () => {
+  const { t, tok, send, buttons, B } = botSetup();
+  t.call('seedProphets', { list: SEED }, tok.admin);
+  send(2, '/start ' + t.call('tgLinkToken', {}, tok.teacher).data.url.split('=')[1]);
+  send(2, B.NEW);
+  send(2, { voice: { file_id: 'v1', duration: 60, file_size: 1000 } }); // الآن await_prophet
+  t.call('tourTg', { start: true }, tok.teacher);
+  send(2, 'نوح');
+  assert.ok(!t.tg.some(x => /تسجيل تجريبي/.test(x.text || '')), 'not intercepted');
+  assert.ok(buttons(2).length > 0);
+  assert.strictEqual(t.call('tourTg', {}, tok.teacher).data.practice, false);
+});
+
+test('tourTg للطفل مرفوض', () => {
+  const { t, tok } = journeySetup();
+  t.call('ping');
+  assert.ok(!t.call('tourTg', { start: true }, tok.student).ok);
+});
+
+test('تجربة البوت: «محاضرة جديدة» تلغي علامة التجربة، وtourTg stop يلغيها، وrate على tourTg', () => {
+  const { t, tok, send, buttons, B } = botSetup();
+  t.call('seedProphets', { list: SEED }, tok.admin);
+  send(2, '/start ' + t.call('tgLinkToken', {}, tok.teacher).data.url.split('=')[1]);
+  t.call('tourTg', { start: true }, tok.teacher);
+  send(2, B.NEW);
+  send(2, { voice: { file_id: 'v1', duration: 60, file_size: 1000 } });
+  assert.ok(buttons(2).includes('نوح'), 'real upload after NEW');
+  assert.ok(!t.tg.some(x => /تسجيل تجريبي/.test(x.text || '')));
+  t.call('tourTg', { start: true }, tok.teacher);
+  t.call('tourTg', { stop: true }, tok.teacher);
+  send(2, B.CANCEL);
+  send(2, { voice: { file_id: 'v2', duration: 60, file_size: 1000 } });
+  assert.ok(!t.tg.some(x => /تسجيل تجريبي/.test(x.text || '')), 'stopped');
+});
 for (const [name, fn] of tests) {
   try { fn(); console.log('✔', name); } catch (e) { failed++; console.log('✘', name, '\n   ', e.message); }
 }

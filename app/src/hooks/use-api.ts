@@ -34,7 +34,11 @@ export function useApi<T>(action: string, params: Record<string, unknown> = {}, 
   useEffect(() => {
     alive.current = true;
     if (enabled) load();
-    return () => { alive.current = false; };
+    // دخول أو خروج وضع التجربة (رحلة التعلّم): نمسح الذاكرة ونحمّل من جديد حتى لا تختلط البيانات
+    const onSandbox = () => { cache.clear(); if (enabled) { setState({ key, data: undefined }); load(); } };
+    window.addEventListener("serah-sandbox", onSandbox);
+    return () => { alive.current = false; window.removeEventListener("serah-sandbox", onSandbox); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, enabled]);
 
   return { data, error, loading: loading || (enabled && state.key !== key && !cache.has(key)), reload: load };

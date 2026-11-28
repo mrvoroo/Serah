@@ -131,7 +131,7 @@ export default function PrayerContentPage() {
           <p className="rounded-2xl bg-gold/10 p-3 text-sm leading-7">أضيفي فقط ذكرًا ثابتًا (صحيحًا أو حسنًا)، واكتبيه بالتشكيل كما ورد بلا زيادة ولا نقص، مع مصدره (الكتاب ورقم الحديث). اجعلي العدد كما ورد في الحديث، أضيفي فقط ذكرًا ورد بعد كل صلاة مكتوبة؛ أمّا ما ورد بعد صلاة معيّنة (كالفجر أو المغرب وحدهما) فلا تضيفيه هنا، لأنه سيظهر بعد كل الصلوات. لا تكرري ذكرًا موجودًا في الأذكار الأصلية. يظهر للأطفال في قسم مستقل بعد أذكار الصلاة مع علامة «اختارته المعلمة».</p>
           <p className="rounded-2xl bg-secondary/60 p-3 text-sm leading-7">الذكر الجديد أو المعدَّل يبقى مخفيًا عن الأطفال حتى يعتمده المطوّر أو أدمن أخرى (غير التي أضافته أو عدّلته)، ويصلهم إشعار بمراجعته.</p>
           {pending > 0 && <p role="status" className="font-bold text-amber-700 dark:text-amber-400">{pending === 1 ? "ذكر واحد ينتظر" : `${ar(pending)} أذكار تنتظر`} الاعتماد</p>}
-          <Button variant="hero" size="lg2" className="w-fit" onClick={() => setZikr({ ...blank })}><Plus /> إضافة ذكر</Button>
+          <Button variant="hero" size="lg2" className="w-fit" data-tour="extra-new" onClick={() => setZikr({ ...blank })}><Plus /> إضافة ذكر</Button>
           <ol className="grid grid-cols-1 gap-2">
             {azkar.map((z, i) => (
               <li key={z.zikr_id} data-testid="extra-zikr" className={cn("flex flex-col gap-2 rounded-[24px] border bg-card p-4 shadow-soft", !z.visible && "border-dashed bg-muted/40")}>

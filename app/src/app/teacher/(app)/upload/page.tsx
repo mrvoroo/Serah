@@ -73,7 +73,7 @@ export default function UploadPage() {
         <Label htmlFor="lp">المحاضرة عن أي نبي؟</Label>
         <ProphetSelect id="lp" value={prophet} onChange={pickProphet} />
         <input ref={input} type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <button type="button" onClick={() => input.current?.click()}
+        <button type="button" data-tour="upload-file" onClick={() => input.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
           className={cn("mt-2 flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed p-8 transition-colors", drag ? "border-primary bg-primary/10" : "border-border hover:bg-secondary/50")}>
@@ -83,7 +83,7 @@ export default function UploadPage() {
         </button>
         {pct >= 0 && <div className="mt-2"><Progress value={pct} /><p className="mt-1 text-center text-sm font-bold">{pct}%</p></div>}
         {err && <p role="alert" className="text-center text-sm font-bold text-destructive">{err}</p>}
-        <Button type="submit" variant="hero" size="xl" disabled={state === "busy" || !file || !title.trim()} className="mt-2">
+        <Button type="submit" variant="hero" size="xl" data-tour="upload-submit" disabled={state === "busy" || !file || !title.trim()} className="mt-2">
           {state === "busy" ? <><Loader2 className="animate-spin" /> جارٍ الرفع...</> : <>رفع <CheckCircle2 /></>}
         </Button>
       </div>

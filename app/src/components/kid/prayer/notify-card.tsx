@@ -59,7 +59,7 @@ export function NotifyCard() {
       {state === "unsupported" && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm">هذا المتصفح لا يدعم الإشعارات. جرّب كروم أو سفاري الحديث.</p>}
       {state === "denied" && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm leading-7">الإشعارات مقفولة من إعدادات الجهاز. افتح إعدادات المتصفح ← الإشعارات، واسمح لموقع المنتهى، ثم ارجع هنا.</p>}
       {state === "off" && (
-        <button type="button" onClick={turnOn} disabled={busy}
+        <button type="button" data-tour="notify-on" onClick={turnOn} disabled={busy}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-hero font-bold text-white shadow-soft disabled:opacity-60">
           {busy ? <Loader2 className="size-5 animate-spin" /> : <BellRing className="size-5" />} {g("فعّل", "فعّلي")} الإشعارات
         </button>

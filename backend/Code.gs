@@ -60,7 +60,8 @@ const SCHEMA = {
   Garden:       ['key', 'user_id', 'surah', 'reviews', 'last_day', 'confirmed_by', 'confirmed_at'],
   FamilyDeeds:  ['deed_id', 'parent_id', 'kid_id', 'deed', 'note', 'day', 'stars', 'at'],
   Challenges:   ['ch_id', 'class_id', 'title', 'season', 'unit', 'goal', 'starts', 'ends', 'active', 'created_by', 'created_at'],
-  ChallengeLog: ['key', 'ch_id', 'user_id', 'day', 'count', 'at']
+  ChallengeLog: ['key', 'ch_id', 'user_id', 'day', 'count', 'at'],
+  TourProgress: ['user_id', 'data', 'updated_at']
 };
 const MAX_BOT_DOWNLOAD = 20 * 1024 * 1024; // حد تنزيل البوت من تيليجرام (20MB)
 
@@ -1674,10 +1675,11 @@ function onTelegram_(upd) {
   if (!t) return linkFlow_(chat, m, text, st);
 
   if (text === BTN.CANCEL) return cancel_(chat, t, st);
+  if (tourBotPractice_(chat, t, m, st)) return;
   if (text === BTN.HELP) return say_(chat, HELP_TEXT, menuKb_(t));
   if (text === '/menu') return say_(chat, 'تفضّلي، الأزرار بالأسفل 👇', st.state === 'idle' ? menuKb_(t) : kb_([[BTN.CANCEL]]));
   if (text === BTN.MINE) return myLectures_(chat, t);
-  if (text === BTN.NEW) { cleanup_(st); setState_(chat, 'await_audio', {}); return say_(chat, 'تفضّلي بإرسال تسجيل المحاضرة 🎙\n(رسالة صوتية أو ملف صوتي)', kb_([[BTN.CANCEL]])); }
+  if (text === BTN.NEW) { cleanup_(st); CacheService.getScriptCache().remove('tourtg:' + t.user_id); setState_(chat, 'await_audio', {}); return say_(chat, 'تفضّلي بإرسال تسجيل المحاضرة 🎙\n(رسالة صوتية أو ملف صوتي)', kb_([[BTN.CANCEL]])); }
   if (text === BTN.JOURNEY && RANK[t.role] >= RANK.admin) {
     const list = rows_('Prophets').filter(r => truthy_(r.visible)).sort(bySort_);
     if (!list.length) return say_(chat, 'يُرجى استيراد أقسام الرحلة من الموقع أولًا (رحلة الأنبياء ← استيراد).', menuKb_(t));
@@ -3816,3 +3818,54 @@ Object.assign(ACTIONS, {
       items: items.sort((a, b) => sinceMs_(b.at) - sinceMs_(a.at)) };
   }
 });
+
+
+/* ============ رحلة التعلّم ============ */
+// تقدّم كل يوزر في الجولة الإرشادية، وتجربة تسجيل صوتي على البوت لا تُنشئ محاضرة ولا تُحفظ
+const TOUR_ID = /^[a-z0-9_-]{1,24}$/;
+function tourClean_(p) {
+  const ids = (a) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && TOUR_ID.test(x)).slice(0, 40);
+  return { done: ids(p.done), skipped: ids(p.skipped), current: typeof p.current === 'string' && TOUR_ID.test(p.current) ? p.current : '', hidden: !!p.hidden, welcomed: !!p.welcomed, updated_at: Math.max(0, Math.min(Number(p.updated_at) || 0, 9e15)) };
+}
+Object.assign(POLICY, {
+  tourGet: { min: 'student', parent: 1 },
+  tourSave: { min: 'student', parent: 1, write: 1 },
+  tourTg: { min: 'teacher', write: 1 }
+});
+Object.assign(ACTIONS, {
+  tourGet: (p, me) => {
+    const r = rows_('TourProgress').find(x => x.user_id === me.user_id);
+    let progress = null;
+    try { progress = r && r.data ? tourClean_(JSON.parse(r.data)) : null; } catch (e) { progress = null; }
+    return { progress };
+  },
+  tourSave: (p, me) => {
+    if (!p.progress || typeof p.progress !== 'object') throw new Error('بيانات غير صحيحة');
+    rate_('tour:' + me.user_id, 120, 3600);
+    const data = JSON.stringify(tourClean_(p.progress)).slice(0, 4000);
+    return withLock_(() => {
+      if (!update_('TourProgress', 'user_id', me.user_id, { data, updated_at: now_() })) append_('TourProgress', { user_id: me.user_id, data, updated_at: now_() });
+      return { ok: true };
+    });
+  },
+  tourTg: (p, me) => {
+    const cache = CacheService.getScriptCache();
+    rate_('tourtg:' + me.user_id, 200, 3600);
+    if (p.start === true) { cache.put('tourtg:' + me.user_id, '1', 1800); cache.remove('tourtgdone:' + me.user_id); }
+    if (p.stop === true) cache.remove('tourtg:' + me.user_id);
+    const u = rows_('Users').find(x => x.user_id === me.user_id);
+    return { linked: !!(u && u.telegram_id), practice: !!cache.get('tourtgdone:' + me.user_id) };
+  }
+});
+// يُستدعى من onTelegram_: true لو التسجيل كان تجربة رحلة التعلّم واتعامل معه
+function tourBotPractice_(chat, t, m, st) {
+  // التجربة فقط والبوت فاضي (مش بعد «محاضرة جديدة» ولا في نص رفع حقيقي)
+  if (!audioOf_(m) || st.state !== 'idle') return false;
+  const cache = CacheService.getScriptCache();
+  if (!cache.get('tourtg:' + t.user_id)) return false;
+  cache.remove('tourtg:' + t.user_id);
+  cache.put('tourtgdone:' + t.user_id, '1', 1800);
+  setState_(chat, 'idle', {});
+  say_(chat, 'تمام! ✅ ده كان تسجيل تجريبي من رحلة التعلّم، ومش هيتحفظ.\nفي الحقيقة كان هيترفع على المنصة وتختاري النبي والصور، ويوصل للمراجعة.', menuKb_(t));
+  return true;
+}

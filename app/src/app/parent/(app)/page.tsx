@@ -1,4 +1,5 @@
 "use client";
+import { TourCard } from "@/components/tour/tour-card";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -77,6 +78,7 @@ export default function ParentHome() {
 
   return (
     <div className="flex flex-col gap-4">
+      <TourCard />
       <BlurFade>
         <div className="flex items-center gap-3 rounded-[28px] border bg-card p-4 shadow-soft">
           {mom ? <Mother mood="happy" size={84} /> : <Father mood="happy" size={84} />}

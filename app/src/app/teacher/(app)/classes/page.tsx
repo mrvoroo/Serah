@@ -48,7 +48,7 @@ export default function ClassesPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><Icon3D name="books" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">الفصول</h1><p className="text-sm text-muted-foreground">{ar(list.length)} فصل · كل فصل له كود دخول للأطفال ومعلمة</p></div></div>
-        <Button variant="hero" size="lg2" onClick={() => setForm({ name: "", join_code: "", teacher_id: "" })}><Plus /> فصل جديد</Button>
+        <Button variant="hero" size="lg2" data-tour="classes-new" onClick={() => setForm({ name: "", join_code: "", teacher_id: "" })}><Plus /> فصل جديد</Button>
       </div>
 
       {loading && !data ? <div className="grid gap-3 sm:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-40 rounded-[24px]" />)}</div> : (
