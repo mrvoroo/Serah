@@ -44,7 +44,7 @@ export default function TeacherQuizzes() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><Icon3D name="clipboard" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">الاختبارات</h1><p className="text-sm text-muted-foreground">أسئلة اختيار من متعدد، والنجوم حسب الدرجة (أقصاها ٢٠ نجمة)</p></div></div>
-        <Button variant="hero" size="lg2" onClick={() => setDraft({ title: "", prophet_id: "", questions: [] })}><Plus /> اختبار جديد</Button>
+        <Button variant="hero" size="lg2" data-tour="quiz-new" onClick={() => setDraft({ title: "", prophet_id: "", questions: [] })}><Plus /> اختبار جديد</Button>
       </div>
       {error && !data && <p className="rounded-[24px] border bg-card p-6 text-center text-destructive">{error} <Button variant="link" onClick={reload}>إعادة المحاولة</Button></p>}
       {loading && !data ? [0, 1].map((i) => <Skeleton key={i} className="h-32 rounded-[24px]" />) : (

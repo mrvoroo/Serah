@@ -11,7 +11,7 @@ export type SandboxState = { stageId: string; pages: string[] };
 
 const SB = "serah_tour_sb", SNAP = "serah_tour_snap";
 // قراءات آمنة تروح للسيرفر الحقيقي حتى في التجربة (محتوى عام لا يخص الفصل)
-const ALLOW = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg"]);
+const ALLOW = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg", "liveState", "notices"]);
 const KEEP = (k: string) => k === "serah_token" || k === "serah_user" || k.startsWith("serah_tour") || k === "serah_media_key";
 
 const registry = new Map<string, Reg>();

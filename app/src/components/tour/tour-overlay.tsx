@@ -22,6 +22,8 @@ export function TourOverlay() {
   const [box, setBox] = useState<Box | null>(null);
   const [missing, setMissing] = useState(false);
   const [help, setHelp] = useState(false);
+  // مكان الفقاعة يتحدد مرة لكل خطوة (بعد ما العنصر يثبت) حتى ما تتنططش مع السكرول
+  const [dock, setDock] = useState<"top" | "bottom" | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const active = tour?.active;
@@ -30,9 +32,9 @@ export function TourOverlay() {
 
   // البحث عن العنصر ومتابعة مكانه
   useLayoutEffect(() => {
-    setHelp(false); setMissing(false); setBox(null);
+    setHelp(false); setMissing(false); setBox(null); setDock(null);
     if (!want) return;
-    let raf = 0, el: Element | null = null, menu = false, scrolled = false;
+    let raf = 0, el: Element | null = null, menu = false, scrolled = false, docked = false, found = 0;
     const t0 = performance.now();
     const loop = () => {
       el = findTarget(want);
@@ -43,6 +45,8 @@ export function TourOverlay() {
         if (!scrolled && !menu) { scrolled = true; el.scrollIntoView({ block: "center", behavior: "smooth" }); }
         const r = el.getBoundingClientRect();
         setBox((b) => (b && b.top === r.top && b.left === r.left && b.width === r.width && b.height === r.height ? b : { top: r.top, left: r.left, width: r.width, height: r.height }));
+        if (!found) found = performance.now();
+        if (!docked && performance.now() - found > 700) { docked = true; setDock(r.top + r.height > window.innerHeight - 300 ? "top" : "bottom"); }
         setMissing(false);
       } else {
         setBox(null);
@@ -71,7 +75,7 @@ export function TourOverlay() {
   const total = active.steps.length;
   const bottomNav = tour.role === "kid" || tour.role === "parent";
   // لو العنصر تحت مكان الفقاعة، الفقاعة تطلع فوق
-  const dockTop = !!box && box.top + box.height > window.innerHeight - 300;
+  const dockTop = dock === "top";
   const waiting = step.kind === "point" || step.kind === "go" || step.kind === "wait";
   const pad = 8;
 

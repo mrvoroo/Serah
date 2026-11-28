@@ -131,7 +131,7 @@ export function TeacherChallenges() {
       </div>
       <ClassSelect scope={scope} />
 
-      <form className="flex flex-col gap-3 rounded-[28px] border bg-card p-4 shadow-soft" onSubmit={(e) => { e.preventDefault(); if (!busy) void create(); }}>
+      <form data-tour="challenge-form" className="flex flex-col gap-3 rounded-[28px] border bg-card p-4 shadow-soft" onSubmit={(e) => { e.preventDefault(); if (!busy) void create(); }}>
         <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold"><Flag className="size-5" /> تحدي جديد</h2>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="الموسم">
           {SEASONS.map((s) => (

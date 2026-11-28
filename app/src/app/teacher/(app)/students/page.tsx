@@ -48,7 +48,7 @@ export default function StudentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><Icon3D name="cap" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">الطلاب</h1><p className="text-sm text-muted-foreground">{data?.length ?? 0} طفل في {scope.current ? `«${scope.current.name}»` : "الفصل"}</p></div></div>
         <ClassSelect scope={scope} />
-        <Button variant="hero" size="lg2" disabled={!scope.ready || (scope.manager && !scope.class_id)} onClick={() => { setName(""); setPin(""); setGender("m"); setAdd(true); }}><Plus /> إضافة طفل</Button>
+        <Button variant="hero" size="lg2" data-tour="students-add" disabled={!scope.ready || (scope.manager && !scope.class_id)} onClick={() => { setName(""); setPin(""); setGender("m"); setAdd(true); }}><Plus /> إضافة طفل</Button>
       </div>
 
       {loading && !data ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-[24px]" />)}</div> : (
@@ -60,12 +60,12 @@ export default function StudentsPage() {
                 <KidAvatar value={k.avatar} size={44} />
                 <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 truncate font-bold">{k.name}{k.created_at && openedAt - new Date(k.created_at).getTime() < 3 * 864e5 && <span className="rounded-full bg-gold/25 px-2 py-0.5 text-[10px] text-[#7A4D00] dark:text-gold">جديد</span>}</p><p className="text-sm text-muted-foreground">{k.gender === "f" ? "بنت" : "ولد"} · {k.points ?? 0} نجمة</p></div>
                 <Button variant="secondary" size="icon-xl" aria-label={`تعديل ${k.name}`} onClick={() => { setName(k.name); setAvatar(k.avatar || `3d:${AVATARS[0]}`); setGender(k.gender === "f" ? "f" : "m"); setEditFor(k); }}><Pencil /></Button>
-                <Button variant="secondary" size="icon-xl" aria-label={`تغيير رمز ${k.name}`} onClick={() => { setPin(""); setPinFor(k); }}><KeyRound /></Button>
+                <Button variant="secondary" size="icon-xl" data-tour="students-pin" aria-label={`تغيير رمز ${k.name}`} onClick={() => { setPin(""); setPinFor(k); }}><KeyRound /></Button>
                 <Button variant="ghost" size="icon-xl" aria-label={`حذف ${k.name}`} className="text-destructive" onClick={() => setDelFor(k)}><Trash2 /></Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="lg" className="flex-1" onClick={() => setParentFor(k)} aria-label={`ولي أمر ${k.name}`}><Users /> ولي الأمر</Button>
-                  <Button variant="secondary" size="lg" className="flex-1" onClick={() => setAchFor(k)} aria-label={`إنجازات ${k.name}`}><Award /> إنجاز</Button>
+                  <Button variant="secondary" size="lg" className="flex-1" data-tour="students-parent" onClick={() => setParentFor(k)} aria-label={`ولي أمر ${k.name}`}><Users /> ولي الأمر</Button>
+                  <Button variant="secondary" size="lg" className="flex-1" data-tour="students-ach" onClick={() => setAchFor(k)} aria-label={`إنجازات ${k.name}`}><Award /> إنجاز</Button>
                 </div>
               </li>
             </BlurFade>
@@ -98,7 +98,7 @@ export default function StudentsPage() {
                 </button>
               ))}
             </div>
-            <DialogFooter><Button type="submit" variant="hero" size="lg2" disabled={busy || !name.trim() || pin.length < 4}>{busy ? <Loader2 className="animate-spin" /> : "حفظ"}</Button></DialogFooter>
+            <DialogFooter><Button type="submit" variant="hero" size="lg2" data-tour="students-add-save" disabled={busy || !name.trim() || pin.length < 4}>{busy ? <Loader2 className="animate-spin" /> : "حفظ"}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

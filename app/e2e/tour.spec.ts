@@ -1,29 +1,7 @@
-import { test, expect, type Page, type Route } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { backend, TEACHER } from "./tour-helpers";
 
 // رحلة التعلّم: المشغّل (ترحيب، تظليل، تنقل، تخطّي، حفظ) ثم مراحل كل دور
-type Call = { action: string; [k: string]: unknown };
-export const TEACHER = { user_id: "T1", name: "هدى", role: "teacher", class_id: "C1", avatar: "", gender: "f" };
-
-export async function backend(page: Page, user: object, opts: { progress?: unknown; tg?: { linked: boolean; practice: boolean } } = {}) {
-  const calls: Call[] = [];
-  const state: { progress: unknown; tg: { linked: boolean; practice: boolean } } = { progress: opts.progress === undefined ? null : opts.progress, tg: opts.tg ?? { linked: false, practice: false } };
-  await page.route(/script\.google\.com\/macros/, async (route: Route) => {
-    const b = JSON.parse(route.request().postData() || "{}") as Call;
-    calls.push(b);
-    let data: unknown = [];
-    if (b.action === "tourGet") data = { progress: state.progress };
-    if (b.action === "tourSave") { state.progress = b.progress; data = { ok: true }; }
-    if (b.action === "tourTg") { data = state.tg; }
-    if (b.action === "students") data = [{ user_id: "S1", name: "زيد الحقيقي", avatar: "🦁", gender: "m", points: 3, created_at: "2026-01-01" }];
-    if (b.action === "classCode") data = { code: "1111" };
-    if (b.action === "dashboard") data = { students: 1, lectures: 0, published: 0, drafts: 0, attendance: [], top: [] };
-    if (b.action === "me") data = { points: 0, attended: [], rank: 1, total: 1 };
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
-  });
-  await page.addInitScript((u) => { if (!localStorage.getItem("serah_token")) { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); localStorage.setItem("serah_class", "C1"); } }, user);
-  return { calls, state };
-}
-
 const TEST_STAGES = [
   { id: "x-one", title: "مرحلة أولى", icon: "star", practice: false, pages: ["/teacher/settings/"], steps: [
     { kind: "say", text: "أهلًا! دي خطوة كلام" },
