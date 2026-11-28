@@ -128,7 +128,7 @@ export function TourOverlay() {
             ) : step.kind === "say" || missing ? (
               <Button variant="hero" size="lg2" className="flex-1" onClick={tour.next} data-testid="tour-next">التالي</Button>
             ) : (
-              <p className="flex flex-1 items-center gap-1 text-sm font-bold text-gold"><Sparkles className="size-4" /> {step.kind === "wait" ? tour.txt({ m: "مستنيك…", f: "مستنياكِ…" }) : tour.txt({ m: "اضغط على المكان المنوّر", f: "اضغطي على المكان المنوّر" })}</p>
+              <p className="flex flex-1 items-center gap-1 text-sm font-bold text-gold"><Sparkles className="size-4" /> {step.kind === "wait" ? tour.txt({ m: "مستنيك…", f: "مستنياكِ…" }) : tour.role === "kid" ? tour.txt({ m: "دوس على المكان المنوّر ✨", f: "دوسي على المكان المنوّر ✨" }) : tour.txt({ m: "اضغط على المكان المنوّر", f: "اضغطي على المكان المنوّر" })}</p>
             )}
             {step.help && !help && <Button variant="ghost" size="lg2" onClick={() => setHelp(true)}><HelpCircle /> مش شغال؟</Button>}
             {step.kind !== "done" && step.kind !== "say" && !missing && <Button variant="ghost" size="lg2" onClick={tour.next} data-testid="tour-skip-step">تخطّي</Button>}
