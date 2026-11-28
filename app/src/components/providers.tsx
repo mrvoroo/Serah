@@ -8,6 +8,10 @@ import { ViewAsBanner } from "@/components/view-as-banner";
 import { UpdateBanner } from "@/components/update-banner";
 import { listenForNotifySounds } from "@/lib/notify-sounds";
 import "@/lib/tour/mocks";
+import { listenInstall } from "@/lib/install";
+
+// حدث التثبيت بيطلع مرة واحدة عند التحميل، فنمسكه قبل أي صفحة
+listenInstall();
 
 export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
