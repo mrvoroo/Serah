@@ -75,7 +75,7 @@ export default function TeacherLectures() {
                 </div>
                 <label className="flex items-center justify-between rounded-2xl bg-secondary/50 p-3 font-bold">
                   تمت المراجعة — ظاهرة للأطفال
-                  <Switch checked={l.status === "published"} disabled={pending === l.lecture_id} onCheckedChange={(v) => toggle(l, v)} />
+                  <Switch data-tour="lectures-publish" checked={l.status === "published"} disabled={pending === l.lecture_id} onCheckedChange={(v) => toggle(l, v)} />
                 </label>
               </li>
             </BlurFade>

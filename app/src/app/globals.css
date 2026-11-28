@@ -235,3 +235,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* رحلة التعلّم: شريط «وضع التجربة» ثابت فوق، والصفحة والهيدر ينزلوا تحته */
+.tour-sb body { padding-top: 2.25rem; }
+.tour-sb .sticky.top-0 { top: 2.25rem; }
+.tour-sb aside.sticky.top-0 { height: calc(100svh - 2.25rem); }

@@ -88,7 +88,7 @@ export default function AzkarReleasePage() {
                   {classes.map((c) => {
                     const on = open.includes(c.class_id);
                     return (
-                      <button key={c.class_id} type="button" aria-pressed={on} disabled={!!busy} onClick={() => toggle(id, c)}
+                      <button key={c.class_id} type="button" data-tour="release-class" aria-pressed={on} disabled={!!busy} onClick={() => toggle(id, c)}
                         className={cn("flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-bold transition disabled:opacity-60",
                           on ? "border-emerald-500 bg-emerald-500 text-white" : "bg-background text-muted-foreground")}>
                         {on ? <Check className="size-4" /> : <Lock className="size-3.5" />} {c.name}

@@ -52,7 +52,7 @@ export default function TeamPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><Icon3D name="students" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">المعلمات</h1><p className="text-sm text-muted-foreground">{data?.length ?? 0} حساب{" في كل الفصول"}</p></div></div>
-        <Button variant="hero" size="lg2" onClick={() => setForm({ name: "", pin: "", role: "teacher", class_id: classes.data?.[0]?.class_id ?? "" })}><Plus /> إضافة معلمة</Button>
+        <Button variant="hero" size="lg2" data-tour="team-new" onClick={() => setForm({ name: "", pin: "", role: "teacher", class_id: classes.data?.[0]?.class_id ?? "" })}><Plus /> إضافة معلمة</Button>
       </div>
 
       {loading && !data ? <div className="grid gap-3">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-[24px]" />)}</div> : (

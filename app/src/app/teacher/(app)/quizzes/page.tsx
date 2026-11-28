@@ -71,7 +71,7 @@ export default function TeacherQuizzes() {
                 {isAdmin ? (
                   <label className="flex items-center justify-between rounded-2xl bg-secondary/50 p-3 font-bold">
                     تمت المراجعة — ظاهر للأطفال
-                    <Switch checked={z.status === "published"} disabled={pending === z.quiz_id} onCheckedChange={(v) => toggle(z, v)} />
+                    <Switch data-tour="quiz-publish" checked={z.status === "published"} disabled={pending === z.quiz_id} onCheckedChange={(v) => toggle(z, v)} />
                   </label>
                 ) : z.status === "draft" && <p className="rounded-2xl bg-secondary/50 p-3 text-sm text-muted-foreground">ينتظر مراجعة الأدمن ونشره</p>}
               </li>

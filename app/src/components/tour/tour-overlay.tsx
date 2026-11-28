@@ -25,6 +25,15 @@ export function TourOverlay() {
   // مكان الفقاعة يتحدد مرة لكل خطوة (بعد ما العنصر يثبت) حتى ما تتنططش مع السكرول
   const [dock, setDock] = useState<"top" | "bottom" | null>(null);
   const [mounted, setMounted] = useState(false);
+  // لو فيه نافذة مفتوحة على شاشة صغيرة، الفقاعة تصغر فوق علشان ما تغطيش الخانات
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const f = () => { setDialogOpen(!!document.querySelector('[data-slot="dialog-content"]') && window.innerWidth < 640); raf = requestAnimationFrame(f); };
+    raf = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(raf);
+  }, []);
   useEffect(() => setMounted(true), []);
   const active = tour?.active;
   const step = active?.steps[active.index];
@@ -32,7 +41,7 @@ export function TourOverlay() {
 
   // البحث عن العنصر ومتابعة مكانه
   useLayoutEffect(() => {
-    setHelp(false); setMissing(false); setBox(null); setDock(null);
+    setHelp(false); setMissing(false); setBox(null); setDock(null); setExpanded(false);
     if (!want) return;
     let raf = 0, el: Element | null = null, menu = false, scrolled = false, docked = false, found = 0;
     const t0 = performance.now();
@@ -78,16 +87,26 @@ export function TourOverlay() {
   const dockTop = dock === "top";
   const waiting = step.kind === "point" || step.kind === "go" || step.kind === "wait";
   const pad = 8;
+  const mini = dialogOpen && !expanded;
 
   return createPortal(
     <>
       {box && (
-        <div data-testid="tour-hole" aria-hidden className="pointer-events-none fixed z-[80] rounded-2xl ring-4 ring-gold motion-safe:animate-pulse"
-          style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2, boxShadow: "0 0 0 9999px rgba(18,10,48,0.55)" }} />
+        <div data-testid="tour-hole" aria-hidden className="pointer-events-none fixed z-[80] rounded-2xl"
+          style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2, boxShadow: `0 0 0 3px var(--gold), 0 0 26px 6px rgba(255,194,77,0.55), 0 0 0 9999px rgba(6,3,20,${dialogOpen || step.kind === "wait" ? 0.3 : 0.62})` }}>
+          <span className="absolute -inset-1.5 rounded-[20px] border-2 border-gold motion-safe:animate-pulse" />
+        </div>
       )}
       <div role="dialog" aria-label={`رحلة التعلّم: ${active.stage.title}`} data-testid="tour-bubble"
         className={cn("pointer-events-auto fixed inset-x-3 z-[85] mx-auto max-w-md sm:end-6 sm:mx-0 sm:start-auto sm:w-[26rem]",
-          dockTop ? "top-20" : bottomNav ? "bottom-24" : "bottom-4")}>
+          mini ? "top-11" : dockTop ? "top-20" : bottomNav ? "bottom-24" : "bottom-4")}>
+        {mini ? (
+          <button type="button" onClick={() => setExpanded(true)} data-testid="tour-mini" className="flex w-full items-center gap-2 rounded-[22px] border border-gold/50 bg-card p-2 text-start shadow-soft">
+            <span className="shrink-0"><KidBuddy mood="helping" size={44} float={false} /></span>
+            <span data-testid="tour-text" className="line-clamp-2 flex-1 text-sm leading-6">{text}</span>
+            <span className="shrink-0 rounded-full bg-gold/15 px-2 py-1 text-xs font-bold text-gold">المزيد</span>
+          </button>
+        ) : (
         <div className="relative overflow-hidden rounded-[28px] border border-gold/40 bg-card p-4 shadow-soft">
           <div className="flex items-start gap-3">
             <div className="shrink-0"><KidBuddy mood={step.mood ?? (step.kind === "done" ? "cheer" : waiting ? "helping" : "happy")} size={76} /></div>
@@ -116,6 +135,7 @@ export function TourOverlay() {
           </div>
           <button type="button" onClick={tour.skipStage} className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:underline" data-testid="tour-skip-stage">تخطّي المرحلة كلها</button>
         </div>
+        )}
       </div>
     </>,
     document.body,
