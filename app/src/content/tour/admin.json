@@ -1,1 +1,61 @@
-[]
+[
+  {
+    "id": "a-classes", "title": "الفصول", "icon": "students", "practice": true, "pages": ["/teacher/classes/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "كأدمن، انتي اللي بتنظّمي الفصول: كل فصل له اسم، وكود دخول، ومعلمة مسؤولة." },
+      { "kind": "point", "target": "classes-new", "text": "اضغطي «فصل جديد»." },
+      { "kind": "wait", "until": "action:createClass", "text": "اكتبي اسم الفصل، والكود لو حابة (أو سيبيه يتعمل لوحده)، واختاري المعلمة، واحفظي." },
+      { "kind": "say", "mood": "happy", "text": "تمام ✓ الفصل اتعمل.\nكل معلمة بتشوف طلاب فصلها بس، وانتي بتشوفي كل الفصول." },
+      { "kind": "done", "text": "خلصتي مرحلة الفصول 🏫" }
+    ]
+  },
+  {
+    "id": "a-team", "title": "المعلمات", "icon": "crown", "practice": true, "pages": ["/teacher/team/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "من «المعلمات» بتضيفي معلمة جديدة وتديها رمزها، وتحددي فصلها." },
+      { "kind": "point", "target": "team-new", "text": "اضغطي «إضافة معلمة»." },
+      { "kind": "wait", "until": "action:addTeacher", "text": "اكتبي اسم المعلمة، ورمز ٦ أرقام على الأقل، واختاري فصلها، واحفظي." },
+      { "kind": "say", "text": "المعلمة بتدخل من imuntaha.com ← «دخول المعلمات» باسمها ورمزها.\nولو سابت، توقفي حسابها من نفس الصفحة." },
+      { "kind": "done", "text": "تمام ✓ عرفتي تديري فريق المعلمات." }
+    ]
+  },
+  {
+    "id": "a-review", "title": "المراجعة والنشر", "icon": "check", "practice": true, "pages": ["/teacher/lectures/", "/teacher/quizzes/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "المحاضرات والاختبارات الجديدة بتوصلك «مسودة»، وانتي اللي بتراجعيها وتنشريها للأطفال." },
+      { "kind": "point", "target": "lectures-publish", "text": "دي مسودة تجريبية. اضغطي المفتاح ده علشان تنشريها." },
+      { "kind": "go", "href": "/teacher/quizzes/", "text": "روحي لـ«الاختبارات» من القائمة." },
+      { "kind": "point", "target": "quiz-publish", "text": "وده اختبار تجريبي مستني النشر. اضغطي المفتاح ده." },
+      { "kind": "say", "text": "أول ما تنشري، الأطفال بيشوفوا المحاضرة أو الاختبار على طول، ويوصلهم تنبيه." },
+      { "kind": "done", "text": "برافو 🎉 كده بتراجعي وتنشري." }
+    ]
+  },
+  {
+    "id": "a-release", "title": "أذكار الأطفال", "icon": "sun", "practice": true, "pages": ["/teacher/azkar-release/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "الأذكار والأدعية والأحاديث بتنزل للأطفال واحدة واحدة، لكل فصل على حسب ما يحفظ." },
+      { "kind": "point", "target": "release-class", "text": "اضغطي على اسم الفصل عند أي ذكر علشان تفتحيه للفصل ده." },
+      { "kind": "say", "text": "ونفس الفكرة في «أدعية الأطفال» و«أحاديث الأطفال» في القائمة." },
+      { "kind": "done", "text": "تمام ✓ الأطفال هيشوفوا اللي فتحتيه بس." }
+    ]
+  },
+  {
+    "id": "a-prayer", "title": "محتوى الصلاة", "icon": "mosque", "practice": true, "pages": ["/teacher/prayer-content/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "من «محتوى الصلاة» بتحطي فيديوهات شرح الصلاة، وتضيفي أذكار زيادة للأطفال." },
+      { "kind": "point", "target": "extra-new", "text": "اضغطي «إضافة ذكر»." },
+      { "kind": "wait", "until": "action:saveExtraZikr", "text": "اكتبي الذكر، وعدده، ومرجعه كامل، ودرجته، واحفظي." },
+      { "kind": "say", "text": "أي ذكر جديد بيفضل مخفي لحد ما أدمن تانية أو المطوّر يراجعه ويوافق عليه، علشان نتأكد من صحته." },
+      { "kind": "done", "text": "تمام ✓ عرفتي محتوى الصلاة." }
+    ]
+  },
+  {
+    "id": "a-journey", "title": "إدارة الرحلة والسجل", "icon": "books", "practice": true, "pages": ["/teacher/journey/", "/teacher/audit/"], "after": "t-telegram",
+    "steps": [
+      { "kind": "say", "text": "من «إدارة الرحلة» بتظهري أو تخفي الأنبياء في رحلة الأطفال، على حسب اللي اتشرح في الفصل." },
+      { "kind": "go", "href": "/teacher/audit/", "text": "وروحي لـ«سجل العمليات» من القائمة." },
+      { "kind": "say", "text": "هنا كل حاجة اتعملت في المنصة: مين عمل إيه وإمتى، علشان تتابعي بسهولة." },
+      { "kind": "done", "text": "خلصتي مراحل الأدمن 🎉 جزاكِ الله خيرًا." }
+    ]
+  }
+]

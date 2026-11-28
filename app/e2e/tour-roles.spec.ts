@@ -6,7 +6,7 @@ import parent from "../src/content/tour/parent.json";
 import kid from "../src/content/tour/kid.json";
 
 // مراحل رحلة التعلّم لكل دور: كل مرحلة تجربة تبدأ وتخلص بدون أي كتابة حقيقية وبدون أخطاء في الصفحة
-const SAFE = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg", "liveState", "notices", "me", "dashboard", "students", "classCode", "classes", "lectures", "suggestions", "prayerLog", "myAchievements", "parentKids", "parentKid", "kidReleases", "salahExtras", "salahVideos", "azkarRelease", "releases", "garden", "challenges", "quizzes", "assignments", "classTeachers", "recitations", "myRecitations", "staff", "certificates", "deeds", "parentDigest", "leaderboard", "journeyAdmin", "auditLog", "games", "gameProgress", "kidAzkar"]);
+const SAFE = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg", "liveState", "notices", "me", "dashboard", "students", "classCode", "classes", "lectures", "suggestions", "prayerLog", "myAchievements", "parentKids", "parentKid", "kidReleases", "salahExtras", "salahVideos", "azkarRelease", "releases", "garden", "challenges", "quizzes", "assignments", "classTeachers", "recitations", "myRecitations", "staff", "certificates", "deeds", "parentDigest", "leaderboard", "journeyAdmin", "auditLog", "games", "gameProgress", "kidAzkar", "azkarReleases", "salahExtras", "quizResults", "assignmentStatus", "parentLinks", "kidAchievements"]);
 type S = { id: string; practice: boolean; steps: { kind: string }[] };
 const DONE = { done: [], skipped: [], current: "", hidden: false, welcomed: true };
 const ADMIN = { ...TEACHER, user_id: "A1", role: "admin", name: "المعلمة" };
@@ -141,5 +141,18 @@ test("كل جملة في رحلة الطفل ١٢ كلمة أو أقل", () => {
   const words = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).length;
   for (const st of kid as { steps: { text: string | { m: string; f: string } }[] }[]) for (const s of st.steps) {
     for (const t of typeof s.text === "string" ? [s.text] : [s.text.m, s.text.f]) for (const line of t.split(/\n|[.!؟?]\s/)) expect(words(line), line).toBeLessThanOrEqual(12);
+  }
+});
+
+test("الأدمن تشوف مراحل الأدمن بعد تيليجرام، والمعلمة لا", async ({ browser }) => {
+  for (const [u, has] of [[ADMIN, true], [TEACHER, false]] as const) {
+    const page = await browser.newPage();
+    await backend(page, u, { progress: DONE });
+    await page.goto("/Serah/teacher/");
+    await page.waitForFunction(() => !!(window as unknown as { __tour?: { state: () => { stages: string[] } } }).__tour?.state().stages.length);
+    const ids = await page.evaluate(() => (window as unknown as { __tour: { state: () => { stages: string[] } } }).__tour.state().stages);
+    if (has) { expect(ids.indexOf("a-classes")).toBe(ids.indexOf("t-telegram") + 1); expect(ids.indexOf("a-journey")).toBe(ids.indexOf("t-telegram") + 6); }
+    else expect(ids.some((i) => i.startsWith("a-"))).toBe(false);
+    await page.close();
   }
 });
