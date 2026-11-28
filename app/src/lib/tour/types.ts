@@ -16,5 +16,5 @@ export type Step = {
   help?: Txt; // «مش شغال؟»
   widget?: "install" | "push" | "tg-link";
 };
-export type Stage = { id: string; title: string; icon: Icon3DName; practice: boolean; pages: string[]; steps: Step[]; after?: string };
+export type Stage = { id: string; title: Txt; icon: Icon3DName; practice: boolean; pages: string[]; steps: Step[]; after?: string };
 export type TourProgress = { done: string[]; skipped: string[]; current: string; hidden: boolean; welcomed: boolean };

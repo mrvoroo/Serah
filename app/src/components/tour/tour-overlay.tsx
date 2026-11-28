@@ -97,7 +97,7 @@ export function TourOverlay() {
           <span className="absolute -inset-1.5 rounded-[20px] border-2 border-gold motion-safe:animate-pulse" />
         </div>
       )}
-      <div role="dialog" aria-label={`رحلة التعلّم: ${active.stage.title}`} data-testid="tour-bubble"
+      <div role="dialog" aria-label={`رحلة التعلّم: ${tour.txt(active.stage.title)}`} data-testid="tour-bubble"
         className={cn("pointer-events-auto fixed inset-x-3 z-[85] mx-auto max-w-md sm:end-6 sm:mx-0 sm:start-auto sm:w-[26rem]",
           mini ? "top-11" : dockTop ? "top-20" : bottomNav ? "bottom-24" : "bottom-4")}>
         {mini ? (
@@ -112,7 +112,7 @@ export function TourOverlay() {
             <div className="shrink-0"><KidBuddy mood={step.mood ?? (step.kind === "done" ? "cheer" : waiting ? "helping" : "happy")} size={76} /></div>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <p className="truncate text-xs font-bold text-gold">{active.stage.title} · {arNum(active.index + 1)}/{arNum(total)}</p>
+                <p className="truncate text-xs font-bold text-gold">{tour.txt(active.stage.title)} · {arNum(active.index + 1)}/{arNum(total)}</p>
                 <button type="button" onClick={tour.stop} aria-label="إيقاف الرحلة" className="grid size-8 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-secondary"><X className="size-4" /></button>
               </div>
               <p data-testid="tour-text" className="whitespace-pre-line text-base leading-8">{text}</p>

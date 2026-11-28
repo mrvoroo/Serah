@@ -7,6 +7,7 @@ import kid from "../src/content/tour/kid.json";
 
 // مراحل رحلة التعلّم لكل دور: كل مرحلة تجربة تبدأ وتخلص بدون أي كتابة حقيقية وبدون أخطاء في الصفحة
 const SAFE = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg", "liveState", "notices", "me", "dashboard", "students", "classCode", "classes", "lectures", "suggestions", "prayerLog", "myAchievements", "parentKids", "parentKid", "kidReleases", "salahExtras", "salahVideos", "azkarRelease", "releases", "garden", "challenges", "quizzes", "assignments", "classTeachers", "recitations", "myRecitations", "staff", "certificates", "deeds", "parentDigest", "leaderboard", "journeyAdmin", "auditLog", "games", "gameProgress", "kidAzkar", "azkarReleases", "salahExtras", "quizResults", "assignmentStatus", "parentLinks", "kidAchievements"]);
+const WRITE = /^(add|save|set|delete|remove|update|create|mark|confirm|review|submit|unlink|parentCode|kidAchievement|approve|reorder|end|startUpload|game|azkarDone|duaDone|challengeLog|tgLink|live|push|seed)/;
 type S = { id: string; practice: boolean; steps: { kind: string }[] };
 const DONE = { done: [], skipped: [], current: "", hidden: false, welcomed: true };
 const ADMIN = { ...TEACHER, user_id: "A1", role: "admin", name: "المعلمة" };
@@ -56,7 +57,8 @@ for (const [label, user, stages, home] of [
         const before = be.calls.length;
         await walk(page);
         await expect(page.getByTestId("sandbox-banner")).toHaveCount(0, { timeout: 30000 });
-        const real = be.calls.slice(before).map((c) => c.action).filter((a) => !SAFE.has(a));
+        // أي أكشن كتابة وصل للسيرفر الحقيقي = فشل (القراءة بعد الخروج من التجربة عادي)
+        const real = be.calls.slice(before).map((c) => c.action).filter((a) => WRITE.test(a) && !SAFE.has(a));
         expect(real).toEqual([]);
         expect(errors).toEqual([]);
         expect((be.state.progress as { done: string[] }).done).toContain(st.id);

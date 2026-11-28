@@ -22,7 +22,7 @@ export function TourMap() {
           <div className="mx-auto"><KidBuddy mood="cheer" size={110} /></div>
           <DialogHeader className="items-center text-center">
             <DialogTitle className="font-heading text-2xl font-extrabold">{txt({ m: "برافو عليك! 🎉", f: "برافو عليكِ! 🎉" })}</DialogTitle>
-            <DialogDescription className="text-base leading-8">المرحلة اللي بعدها: «{offerNext.title}»</DialogDescription>
+            <DialogDescription className="text-base leading-8">المرحلة اللي بعدها: «{txt(offerNext.title)}»</DialogDescription>
           </DialogHeader>
           <Button variant="hero" size="xl" onClick={() => start(offerNext.id)} data-testid="tour-offer-start"><Sparkles /> يلا</Button>
           <Button variant="ghost" size="lg2" onClick={() => setOfferNext(null)}>بعدين</Button>
@@ -48,7 +48,7 @@ export function TourMap() {
                   <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-secondary"><Icon3D name={s.icon} size={28} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs text-muted-foreground">المرحلة {arNum(i + 1)}{s.practice ? " · تجربة" : ""}</span>
-                    <span className="block truncate font-heading font-extrabold">{s.title}</span>
+                    <span className="block truncate font-heading font-extrabold">{txt(s.title)}</span>
                   </span>
                   {st === "done" ? <Check className="size-5 text-emerald-500" /> : st === "skipped" ? <SkipForward className="size-5 text-muted-foreground" /> : locked ? <Lock className="size-5" /> : <ChevronLeft className="size-5 text-gold" />}
                 </button>
@@ -56,7 +56,7 @@ export function TourMap() {
             );
           })}
         </ol>
-        <Button variant="ghost" size="lg2" onClick={tour.restart}><RotateCcw /> ابدأ الرحلة من الأول</Button>
+        <Button variant="ghost" size="lg2" onClick={tour.restart}><RotateCcw /> {txt({ m: "ابدأ الرحلة من الأول", f: "ابدئي الرحلة من الأول" })}</Button>
       </DialogContent>
     </Dialog>
   );

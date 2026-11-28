@@ -133,7 +133,7 @@ export function ParentDeeds() {
             <Input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة اختيارية (مثال: ساعد أخته في المذاكرة)" className="h-11 rounded-xl" aria-label="ملاحظة" />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {DEEDS.map((d) => (
-                <button key={d.id} type="button" disabled={!!busy} onClick={() => void add(d.id)} data-testid="deed-btn"
+                <button key={d.id} type="button" disabled={!!busy} onClick={() => void add(d.id)} data-testid="deed-btn" data-tour="deed-btn"
                   className="flex min-h-12 items-center gap-2 rounded-2xl bg-secondary px-3 py-2 text-start text-sm font-bold transition active:scale-95 disabled:opacity-60">
                   {busy === d.id ? <Loader2 className="size-5 animate-spin" /> : <span aria-hidden className="text-xl">{d.icon}</span>} {d.label}
                 </button>

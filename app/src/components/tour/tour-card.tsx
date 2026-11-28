@@ -21,7 +21,7 @@ export function TourCard() {
         <KidBuddy mood="helping" size={72} />
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-lg font-extrabold">رحلة التعلّم</h2>
-          <p className="text-sm text-muted-foreground">{arNum(finished)} من {arNum(stages.length)} مراحل{nextStage ? ` · الجاية: ${nextStage.title}` : ""}</p>
+          <p className="text-sm text-muted-foreground">{arNum(finished)} من {arNum(stages.length)} مراحل{nextStage ? ` · الجاية: ${txt(nextStage.title)}` : ""}</p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full bg-gold transition-all" style={{ width: `${pct}%` }} />
           </div>
