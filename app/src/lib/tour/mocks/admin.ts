@@ -22,7 +22,7 @@ const adminSeed = (): SandboxDb => ({
     { lecture_id: "L-sb-2", class_id: "C-sb", title: "مسودة تجريبية: قصة سيدنا يونس عليه السلام", date: today(), audio_file_id: "", duration_sec: 600, status: "draft", images: [], prophet_id: "yunus", notes: "", imageItems: [] },
     { lecture_id: "L-sb-1", class_id: "C-sb", title: "محاضرة تجريبية: قصة سيدنا نوح عليه السلام", date: today(), audio_file_id: "", duration_sec: 900, status: "published", images: [], prophet_id: "noah", notes: "", imageItems: [] },
   ] as Lecture[],
-  quizzes: [{ quiz_id: "Z-sb-1", title: "اختبار تجريبي: سيدنا نوح", status: "draft", prophet_id: "noah", lecture_id: "", created_at: nowIso(), count: 1, questions: [{ question_id: "Q-sb", text: "بأمر مين بنى سيدنا نوح السفينة؟", options: ["بأمر الله", "بأمر قومه"], image_file_id: "", correct: 0 }] }],
+  quizzes: [{ quiz_id: "Z-sb-1", title: "اختبار تجريبي: سيدنا نوح عليه السلام", status: "draft", prophet_id: "noah", lecture_id: "", created_at: nowIso(), count: 1, questions: [{ question_id: "Q-sb", text: "بأمر مين بنى سيدنا نوح عليه السلام السفينة؟", options: ["بأمر الله تعالى", "بأمر قومه"], image_file_id: "", correct: 0 }] }],
   rel: [] as Rel[],
   extras: { videos: {}, azkar: [] as ExtraZikr[] },
   prophets: STATIONS.filter(isProphet).map((s) => ({ prophet_id: s.id, name: s.label.replace(/^سيدنا /, ""), title: s.title, tag: s.tag, text: s.text, symbol: s.symbol ?? "", symbol_name: s.symbolName ?? "", visible: true, items: 0, pending: 0 })),

@@ -9,15 +9,16 @@ function readLocal(): TourProgress | null { try { const r = localStorage.getItem
 export async function loadProgress(): Promise<TourProgress | null> {
   try {
     const r = await api<{ progress: TourProgress | null }>("tourGet");
-    if (r?.progress) { try { localStorage.setItem(localKey(), JSON.stringify(r.progress)); } catch { /* */ } return r.progress; }
-    // السيرفر ما عندوش، لكن الجهاز عنده (اتحفظ قبل ما الخلفية تتحدث): نرفعه
-    const loc = readLocal();
-    if (loc) void api("tourSave", { progress: loc }).catch(() => {});
-    return loc;
+    const loc = readLocal(), srv = r?.progress ?? null;
+    // الأحدث يكسب: نسخة الجهاز ممكن تكون أحدث لو الحفظ اتقطع (تحميل كامل أو نت ضعيف) — نرفعها
+    if (loc && (!srv || (loc.updated_at ?? 0) > (srv.updated_at ?? 0))) { void api("tourSave", { progress: loc }).catch(() => {}); return loc; }
+    if (srv) { try { localStorage.setItem(localKey(), JSON.stringify(srv)); } catch { /* */ } }
+    return srv;
   } catch { return readLocal(); }
 }
 
-export async function saveProgress(p: TourProgress) {
+export async function saveProgress(p0: TourProgress) {
+  const p = { ...p0, updated_at: Date.now() };
   try { localStorage.setItem(localKey(), JSON.stringify(p)); } catch { /* */ }
   try { await api("tourSave", { progress: p }); } catch { /* يتزامن في المرة الجاية */ }
 }

@@ -1679,7 +1679,7 @@ function onTelegram_(upd) {
   if (text === BTN.HELP) return say_(chat, HELP_TEXT, menuKb_(t));
   if (text === '/menu') return say_(chat, 'تفضّلي، الأزرار بالأسفل 👇', st.state === 'idle' ? menuKb_(t) : kb_([[BTN.CANCEL]]));
   if (text === BTN.MINE) return myLectures_(chat, t);
-  if (text === BTN.NEW) { cleanup_(st); setState_(chat, 'await_audio', {}); return say_(chat, 'تفضّلي بإرسال تسجيل المحاضرة 🎙\n(رسالة صوتية أو ملف صوتي)', kb_([[BTN.CANCEL]])); }
+  if (text === BTN.NEW) { cleanup_(st); CacheService.getScriptCache().remove('tourtg:' + t.user_id); setState_(chat, 'await_audio', {}); return say_(chat, 'تفضّلي بإرسال تسجيل المحاضرة 🎙\n(رسالة صوتية أو ملف صوتي)', kb_([[BTN.CANCEL]])); }
   if (text === BTN.JOURNEY && RANK[t.role] >= RANK.admin) {
     const list = rows_('Prophets').filter(r => truthy_(r.visible)).sort(bySort_);
     if (!list.length) return say_(chat, 'يُرجى استيراد أقسام الرحلة من الموقع أولًا (رحلة الأنبياء ← استيراد).', menuKb_(t));
@@ -3825,7 +3825,7 @@ Object.assign(ACTIONS, {
 const TOUR_ID = /^[a-z0-9_-]{1,24}$/;
 function tourClean_(p) {
   const ids = (a) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && TOUR_ID.test(x)).slice(0, 40);
-  return { done: ids(p.done), skipped: ids(p.skipped), current: typeof p.current === 'string' && TOUR_ID.test(p.current) ? p.current : '', hidden: !!p.hidden, welcomed: !!p.welcomed };
+  return { done: ids(p.done), skipped: ids(p.skipped), current: typeof p.current === 'string' && TOUR_ID.test(p.current) ? p.current : '', hidden: !!p.hidden, welcomed: !!p.welcomed, updated_at: Math.max(0, Math.min(Number(p.updated_at) || 0, 9e15)) };
 }
 Object.assign(POLICY, {
   tourGet: { min: 'student', parent: 1 },
@@ -3850,14 +3850,17 @@ Object.assign(ACTIONS, {
   },
   tourTg: (p, me) => {
     const cache = CacheService.getScriptCache();
+    rate_('tourtg:' + me.user_id, 200, 3600);
     if (p.start === true) { cache.put('tourtg:' + me.user_id, '1', 1800); cache.remove('tourtgdone:' + me.user_id); }
+    if (p.stop === true) cache.remove('tourtg:' + me.user_id);
     const u = rows_('Users').find(x => x.user_id === me.user_id);
     return { linked: !!(u && u.telegram_id), practice: !!cache.get('tourtgdone:' + me.user_id) };
   }
 });
 // يُستدعى من onTelegram_: true لو التسجيل كان تجربة رحلة التعلّم واتعامل معه
 function tourBotPractice_(chat, t, m, st) {
-  if (!audioOf_(m) || (st.state !== 'idle' && st.state !== 'await_audio')) return false;
+  // التجربة فقط والبوت فاضي (مش بعد «محاضرة جديدة» ولا في نص رفع حقيقي)
+  if (!audioOf_(m) || st.state !== 'idle') return false;
   const cache = CacheService.getScriptCache();
   if (!cache.get('tourtg:' + t.user_id)) return false;
   cache.remove('tourtg:' + t.user_id);

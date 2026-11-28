@@ -17,4 +17,4 @@ export type Step = {
   widget?: "install" | "push" | "tg-link";
 };
 export type Stage = { id: string; title: Txt; icon: Icon3DName; practice: boolean; pages: string[]; steps: Step[]; after?: string };
-export type TourProgress = { done: string[]; skipped: string[]; current: string; hidden: boolean; welcomed: boolean };
+export type TourProgress = { done: string[]; skipped: string[]; current: string; hidden: boolean; welcomed: boolean; updated_at?: number };

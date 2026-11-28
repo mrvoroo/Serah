@@ -15,7 +15,7 @@ export function TourWelcome({ onStart, onLater }: { onStart: () => void; onLater
       <DialogContent data-testid="tour-welcome" className="rounded-[28px] text-center sm:max-w-sm">
         <div className="mx-auto"><KidBuddy mood="helping" size={130} /></div>
         <DialogHeader className="items-center text-center">
-          <DialogTitle className="font-heading text-2xl font-extrabold">{kid ? t("أهلًا يا بطل! 👋", "أهلًا يا بطلة! 👋") : "رحلة التعلّم 🌙"}</DialogTitle>
+          <DialogTitle className="font-heading text-2xl font-extrabold">{kid ? t("أهلًا يا بطل! 👋", "أهلًا يا قمورة! 👋") : "رحلة التعلّم 🌙"}</DialogTitle>
           <DialogDescription className="text-base leading-8">
             {kid ? t("تعالَ أوريك المنصة خطوة خطوة، هتبقى سهلة خالص!", "تعالي أوريكِ المنصة خطوة خطوة، هتبقى سهلة خالص!")
               : t("تحب أوريك المنصة خطوة خطوة؟ هنمشي مع بعض مرحلة مرحلة، وكل مرحلة تخلصها تفتح اللي بعدها.", "تحبي أوريكِ المنصة خطوة خطوة؟ هنمشي مع بعض مرحلة مرحلة، وكل مرحلة تخلصيها تفتح اللي بعدها.")}

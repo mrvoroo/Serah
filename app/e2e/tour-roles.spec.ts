@@ -133,7 +133,7 @@ test.describe("صيغة ولي الأمر والطفل", () => {
       const page = await browser.newPage();
       await backend(page, u, { progress: null });
       await page.goto("/Serah/kid/");
-      await expect(page.getByTestId("tour-welcome")).toContainText(u.gender === "f" ? "يا بطلة" : "يا بطل!", { timeout: 30000 });
+      await expect(page.getByTestId("tour-welcome")).toContainText(u.gender === "f" ? "يا قمورة" : "يا بطل!", { timeout: 30000 });
       await page.close();
     }
   });
@@ -157,4 +157,50 @@ test("الأدمن تشوف مراحل الأدمن بعد تيليجرام، و
     else expect(ids.some((i) => i.startsWith("a-"))).toBe(false);
     await page.close();
   }
+});
+
+test.describe("إصلاحات المراجعة", () => {
+  test("بعد الخروج والدخول بحساب تاني في نفس التاب، مرحلة التجربة ما تكمّلش على بيانات حقيقية", async ({ page }) => {
+    const be = await backend(page, TEACHER, { progress: DONE });
+    await page.goto("/Serah/teacher/");
+    await begin(page, "t-students");
+    await expect(page.getByTestId("sandbox-banner")).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText("طالب تجريبي ١")).toBeVisible();
+    await page.evaluate(() => (window as unknown as { __tourSession: { clear: () => void } }).__tourSession.clear());
+    await page.evaluate(() => { localStorage.setItem("serah_token", "t2"); localStorage.setItem("serah_user", JSON.stringify({ user_id: "T9", name: "سارة", role: "teacher", class_id: "C1", gender: "f" })); });
+    await page.goto("/Serah/teacher/students/");
+    await expect(page.getByText("زيد الحقيقي")).toBeVisible({ timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("tour-bubble")).toHaveCount(0);
+    await expect(page.getByTestId("sandbox-banner")).toHaveCount(0);
+    void be;
+  });
+
+  test("بعد ما مرحلة تجربة تخلص يظهر «المرحلة اللي بعدها» والتقدم محفوظ", async ({ page }) => {
+    const be = await backend(page, TEACHER, { progress: DONE });
+    await page.goto("/Serah/teacher/");
+    await begin(page, "t-parents");
+    await walk(page);
+    await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 30000 });
+    expect((be.state.progress as { done: string[] }).done).toContain("t-parents");
+  });
+
+  test("أثناء التجربة زرار «الرئيسية» وروابط الصفحة ممنوعين برسالة", async ({ page }) => {
+    await backend(page, BOY, { progress: DONE });
+    await page.goto("/Serah/kid/");
+    await begin(page, "k-prayer");
+    await expect(page.getByTestId("sandbox-banner")).toBeVisible();
+    const home = page.locator('a[href$="/kid/"]:visible').first();
+    await home.click();
+    await expect(page.getByText(/خلّص التجربة الأول/)).toBeVisible();
+    await expect(page).toHaveURL(/\/kid\/prayer\/$/);
+  });
+
+  test("نسخة التقدم الأحدث على الجهاز تكسب نسخة السيرفر وتترفع", async ({ page }) => {
+    const be = await backend(page, TEACHER, { progress: { ...DONE, updated_at: 1 } });
+    await page.addInitScript(() => localStorage.setItem("serah_tour:T1", JSON.stringify({ done: ["t-welcome"], skipped: [], current: "t-install", hidden: false, welcomed: true, updated_at: 9e12 })));
+    await page.goto("/Serah/teacher/");
+    await expect(page.getByTestId("tour-card")).toContainText("١ من", { timeout: 30000 });
+    await expect.poll(() => (be.state.progress as { done: string[] }).done).toContain("t-welcome");
+  });
 });

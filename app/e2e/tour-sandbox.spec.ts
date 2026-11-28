@@ -72,3 +72,28 @@ test.describe("وضع التجربة", () => {
     expect(st.plog).toBeNull();
   });
 });
+
+test.describe("وضع التجربة: أمان الحسابات", () => {
+  test("الخروج أثناء التجربة ما يرجّعش جلسة المطوّر (عرض كـ) ولا تقدم الرحلة المحلي", async ({ page }) => {
+    await setup(page);
+    await page.goto("/Serah/teacher/students/");
+    await page.evaluate(() => { localStorage.setItem("serah_admin_session", "SUPER"); localStorage.setItem("serah_view_as", "x"); localStorage.setItem("serah_tour:T1", "{}"); });
+    await start(page);
+    await page.evaluate(() => { localStorage.removeItem("serah_admin_session"); localStorage.removeItem("serah_view_as"); });
+    await page.evaluate(() => (window as unknown as { __tourSession: { clear: () => void } }).__tourSession.clear());
+    const st = await page.evaluate(() => ({ a: localStorage.getItem("serah_admin_session"), v: localStorage.getItem("serah_view_as"), t: localStorage.getItem("serah_tour:T1"), snap: localStorage.getItem("serah_tour_snap") }));
+    expect(st).toEqual({ a: null, v: null, t: null, snap: null });
+  });
+
+  test("التجربة مربوطة بصاحبها: لو الحساب اتغير في نفس التاب التجربة تقف", async ({ page }) => {
+    await setup(page);
+    await page.goto("/Serah/teacher/students/");
+    await start(page);
+    await expect(page.getByTestId("sandbox-banner")).toBeVisible();
+    await page.evaluate(() => localStorage.setItem("serah_user", JSON.stringify({ user_id: "T2", name: "معلمة تانية", role: "teacher", class_id: "C1", gender: "f" })));
+    await page.reload();
+    await expect(page.getByText("زيد الحقيقي")).toBeVisible();
+    await expect(page.getByTestId("sandbox-banner")).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("serah_tour_sb"))).toBeNull();
+  });
+});

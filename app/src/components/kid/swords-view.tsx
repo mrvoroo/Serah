@@ -57,7 +57,7 @@ export function SwordsView() {
       </header>
       <SymbolStage steps={STEPS} title="رسم سيف ذي الفقار" />
       <p role="note" className="flex gap-2 rounded-[24px] border border-gold/40 bg-gold/10 p-4 text-sm font-bold leading-7">
-        <Info className="mt-1 size-5 shrink-0 text-gold" /> {g(D.note, D.note.replace("يا بطل!", "يا بطلة!"))}
+        <Info className="mt-1 size-5 shrink-0 text-gold" /> {g(D.note, D.note.replace("يا بطل!", "يا قمورة!"))}
       </p>
       {SOUND.length ? (
         <section aria-labelledby="sw-facts" className="rounded-[28px] border bg-card p-5 shadow-soft">

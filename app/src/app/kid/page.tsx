@@ -65,7 +65,7 @@ export default function KidHome() {
             <KidBuddy mood="happy" size={110} />
             <div className="flex-1">
               <p className="text-white/80">السلام عليكم</p>
-              <h1 className="font-heading text-3xl font-extrabold">يا {user?.name ?? g("بطل", "بطلة")}!</h1>
+              <h1 className="font-heading text-3xl font-extrabold">يا {user?.name ?? g("بطل", "قمورة")}!</h1>
               <p className="mt-1 text-white/85">{newOnes > 0 ? (newOnes === 1 ? "عندك محاضرة جديدة تستناك" : `عندك ${newOnes.toLocaleString("ar-EG")} ${newOnes <= 10 ? "محاضرات جديدة" : "محاضرة جديدة"} تستناك`) : g("جاهز لمغامرة جديدة؟", "جاهزة لمغامرة جديدة؟")}</p>
             </div>
           </div>

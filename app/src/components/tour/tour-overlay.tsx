@@ -29,10 +29,10 @@ export function TourOverlay() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
-    let raf = 0;
-    const f = () => { setDialogOpen(!!document.querySelector('[data-slot="dialog-content"]') && window.innerWidth < 640); raf = requestAnimationFrame(f); };
-    raf = requestAnimationFrame(f);
-    return () => cancelAnimationFrame(raf);
+    const f = () => setDialogOpen(!!document.querySelector('[data-slot="dialog-content"]') && window.innerWidth < 640);
+    f();
+    const id = window.setInterval(f, 250);
+    return () => window.clearInterval(id);
   }, []);
   useEffect(() => setMounted(true), []);
   const active = tour?.active;
@@ -61,10 +61,12 @@ export function TourOverlay() {
         setBox(null);
         if (performance.now() - t0 > 2000) setMissing(true);
       }
-      raf = requestAnimationFrame(loop);
+      // أول ثانية كل فريم (السكرول والحركة)، وبعدها كل ١٢٠ مللي علشان ما نتقلش على الموبايلات الضعيفة
+      const settled = performance.now() - (found || t0) > 1000;
+      raf = settled ? -window.setTimeout(loop, 120) : requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => { if (raf < 0) window.clearTimeout(-raf); else cancelAnimationFrame(raf); };
   }, [want, step?.kind]);
 
   // خطوة point تتقدم لما اليوزر يضغط العنصر نفسه

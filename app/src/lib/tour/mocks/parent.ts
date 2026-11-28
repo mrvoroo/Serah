@@ -13,7 +13,7 @@ const parentMocks: Record<string, Mock> = {
   parentKid: () => ({
     kid: KID, points: 46, rank: 2, total: 12,
     lectures: { published: 4, attended: 3, recent: [{ title: "قصة سيدنا نوح عليه السلام (تجريبي)", date: today(), attended: true }] },
-    quizzes: [{ title: "اختبار تجريبي: سيدنا نوح", score: 4, total: 5, stars: 16, at: nowIso() }],
+    quizzes: [{ title: "اختبار تجريبي: سيدنا نوح عليه السلام", score: 4, total: 5, stars: 16, at: nowIso() }],
     homework: [{ title: "واجب تجريبي: ارسم السفينة", due: today(), status: "done" }],
     prayers: { [today()]: ["fajr", "dhuhr", "asr"] }, azkar14: 9,
     achievements: [{ key: "su-sb", kind: "surah", title: "سورة الإخلاص", stars: 10, at: nowIso() }],

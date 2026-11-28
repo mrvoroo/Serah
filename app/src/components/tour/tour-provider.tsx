@@ -9,14 +9,17 @@ import { loadProgress, saveProgress } from "@/lib/tour/progress";
 import { overrideStages, PRACTICE_INTRO, stagesFor, tourRole } from "@/lib/tour/stages";
 import { isStandalone } from "@/lib/install";
 import { pushState } from "@/lib/push";
+import { uploadBusy } from "@/lib/upload";
+import { toast } from "sonner";
 import type { Stage, Step, TourProgress, TourRole, Txt } from "@/lib/tour/types";
 import { TourOverlay } from "./tour-overlay";
 import { SandboxBanner } from "./sandbox-banner";
 import { TourWelcome } from "./tour-welcome";
 import { TourMap } from "./tour-map";
+import { guardNav, tourNavBlocked } from "./nav-guard";
 
 // رحلة التعلّم: حالة المراحل والتقدّم والخطوة الحالية، ومشغّل الخطوات فوق الصفحات الحقيقية
-type Active = { stageId: string; index: number };
+type Active = { stageId: string; index: number; uid?: string };
 export type TourApi = {
   role: TourRole | null;
   stages: Stage[];
@@ -36,8 +39,13 @@ export const useTour = () => useContext(Ctx);
 const ACTIVE = "serah_tour_active";
 const norm = (p: string) => (p.endsWith("/") ? p : p + "/");
 const empty = (first = ""): TourProgress => ({ done: [], skipped: [], current: first, hidden: false, welcomed: true });
-function readActive(): Active | null { try { const r = sessionStorage.getItem(ACTIVE); return r ? JSON.parse(r) : null; } catch { return null; } }
-function writeActive(a: Active | null) { try { if (a) sessionStorage.setItem(ACTIVE, JSON.stringify(a)); else sessionStorage.removeItem(ACTIVE); } catch { /* */ } }
+// الخطوة الحالية مربوطة بصاحب الحساب (حساب تاني في نفس التاب ما يكمّلش رحلة غيره)
+function readActive(): Active | null { try { const r = sessionStorage.getItem(ACTIVE); const a = r ? (JSON.parse(r) as Active) : null; return a && a.uid === session.user()?.user_id ? a : null; } catch { return null; } }
+// عرض «المرحلة اللي بعدها» يعيش بعد التحميل الكامل اللي بيحصل في آخر مرحلة التجربة
+const OFFER = "serah_tour_offer";
+const readOffer = () => { try { return sessionStorage.getItem(OFFER) ?? ""; } catch { return ""; } };
+const writeOffer = (id: string) => { try { if (id) sessionStorage.setItem(OFFER, id); else sessionStorage.removeItem(OFFER); } catch { /* */ } };
+function writeActive(a: Active | null) { try { if (a) sessionStorage.setItem(ACTIVE, JSON.stringify({ ...a, uid: session.user()?.user_id })); else sessionStorage.removeItem(ACTIVE); } catch { /* */ } }
 
 export function TourProvider({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -60,8 +68,17 @@ export function TourProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!role || !user) { setLoaded(false); setProgress(null); return; }
     let alive = true;
-    setActiveRef(readActive());
-    loadProgress().then((p) => { if (alive) { setProgress(p); setLoaded(true); } });
+    const a = readActive();
+    // مرحلة تجربة من غير وضع التجربة (اتمسح أو الحساب اتغير): ما نكمّلهاش على بيانات حقيقية
+    const st = a ? stagesFor(role).find((x) => x.id === a.stageId) : null;
+    if (a && st?.practice && !sandboxActive()) writeActive(null); else setActiveRef(a);
+    loadProgress().then((p) => {
+      if (!alive) return;
+      setProgress(p); setLoaded(true);
+      const off = readOffer(); writeOffer("");
+      const nx = off ? stagesFor(role).find((x) => x.id === off) : null;
+      if (nx && !(p?.done.includes(nx.id) || p?.skipped.includes(nx.id))) setOfferNext(nx);
+    });
     return () => { alive = false; };
   }, [role, user?.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,7 +89,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     return female ? t.f : t.m;
   }, [role, user?.gender]);
 
-  const persist = useCallback((p: TourProgress) => { setProgress(p); void saveProgress(p); }, []);
+  const persist = useCallback((p: TourProgress) => { setProgress(p); return saveProgress(p); }, []);
   const setActive = (a: Active | null) => { writeActive(a); setActiveRef(a); };
 
   const stageById = useCallback((id: string) => stages.find((s) => s.id === id), [stages]);
@@ -93,30 +110,38 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const start = useCallback((id: string) => {
     const st = stageById(id);
     if (!st) return;
+    // رفع حقيقي شغال: ما نعملش تحميل كامل يقطعه
+    if (st.practice && uploadBusy()) { toast.info(txt({ m: "استنى الرفع يخلص الأول، وبعدين ابدأ المرحلة", f: "استني الرفع يخلص الأول، وبعدين ابدئي المرحلة" })); return; }
     setOpenMap(false); setOfferNext(null);
     const p = progressRef.current ?? empty(id);
-    persist({ ...p, current: id, welcomed: true });
     setActive({ stageId: id, index: 0 });
+    if (!st.practice) void persist({ ...p, current: id, welcomed: true });
     if (st.practice) {
       startSandbox(id, st.pages);
-      // تحميل كامل حتى كل صفحة تجيب بيانات التجربة من جديد
-      leaveTo(st.pages[0] ?? home);
+      // تحميل كامل حتى كل صفحة تجيب بيانات التجربة من جديد (بعد ما التقدم يتحفظ)
+      const to = st.pages[0] ?? home;
+      void persist({ ...p, current: id, welcomed: true }).finally(() => leaveTo(to));
+      return;
     } else if (st.pages[0] && st.steps[0]?.kind !== "go" && norm(path) !== norm(st.pages[0])) router.push(st.pages[0]);
-  }, [stageById, persist, path, router, home]);
+  }, [stageById, persist, path, router, home, txt]);
 
   const close = useCallback((mark: "done" | "skipped" | null) => {
     const a = readActive(); const st = a ? stageById(a.stageId) : null;
     setActive(null);
+    // علامة تجربة البوت تتشال أول ما مرحلة تيليجرام تتقفل (حتى ما تبلعش تسجيل حقيقي)
+    if (st?.steps.some((x) => x.until === "tg:practice")) void api("tourTg", { stop: true }).catch(() => {});
+    let saving: Promise<void> = Promise.resolve();
     if (st && mark) {
       const p = progressRef.current ?? empty();
       const done = mark === "done" ? [...new Set([...p.done, st.id])] : p.done;
       const skipped = mark === "skipped" ? [...new Set([...p.skipped, st.id])] : p.skipped;
       const i = stages.findIndex((s) => s.id === st.id);
       const nxt = stages.slice(i + 1).find((s) => !done.includes(s.id) && !skipped.includes(s.id)) ?? null;
-      persist({ ...p, done, skipped, current: nxt?.id ?? "" });
+      saving = persist({ ...p, done, skipped, current: nxt?.id ?? "" });
       setOfferNext(nxt);
+      writeOffer(nxt?.id ?? "");
     }
-    if (sandboxActive()) { endSandbox(); leaveTo(home); }
+    if (sandboxActive()) { endSandbox(); void saving.finally(() => leaveTo(home)); } else writeOffer("");
   }, [stageById, stages, persist, home]);
 
   const active = useMemo(() => {
@@ -147,13 +172,29 @@ export function TourProvider({ children }: { children: ReactNode }) {
     const onSig = (e: Event) => { if ((e as CustomEvent).detail === u) next(); };
     window.addEventListener("serah-tour-signal", onSig);
     let timer: ReturnType<typeof setInterval> | undefined;
-    const poll = (fn: () => Promise<boolean>) => { const run = async () => { if (await fn().catch(() => false)) next(); }; void run(); timer = setInterval(run, 3000); };
+    // السؤال كل ٤ ثواني والتاب ظاهر بس (توفير لحصة الخادم)
+    const poll = (fn: () => Promise<boolean>) => { const run = async () => { if (document.hidden) return; if (await fn().catch(() => false)) next(); }; void run(); timer = setInterval(run, 4000); };
     if (u === "tg:linked") poll(async () => (await api<{ linked: boolean }>("tourTg")).linked);
     if (u === "tg:practice") { void api("tourTg", { start: true }).catch(() => {}); poll(async () => (await api<{ practice: boolean }>("tourTg")).practice); }
     if (u === "installed") { poll(async () => isStandalone()); const f = () => next(); window.addEventListener("serah-installed", f); return () => { window.removeEventListener("serah-tour-signal", onSig); window.removeEventListener("serah-installed", f); clearInterval(timer); }; }
     if (u === "push") poll(async () => (await pushState()) === "on");
     return () => { window.removeEventListener("serah-tour-signal", onSig); clearInterval(timer); };
   }, [step, next]);
+
+  // أثناء التجربة: أي رابط داخلي برا صفحات المرحلة ممنوع (مش القائمة بس: «الرئيسية» وروابط الصفحات كمان)
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || !sandboxActive()) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin) return;
+      const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      const pth = u.pathname.startsWith(base) ? u.pathname.slice(base.length) || "/" : u.pathname;
+      if (tourNavBlocked(pth)) { e.preventDefault(); e.stopPropagation(); guardNav(pth)(e as unknown as React.MouseEvent); }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
 
   const restart = useCallback(() => { persist(empty(stages[0]?.id ?? "")); setOpenMap(true); }, [persist, stages]);
   const hide = useCallback(() => { const p = progressRef.current ?? empty(); persist({ ...p, hidden: true, welcomed: true }); }, [persist]);

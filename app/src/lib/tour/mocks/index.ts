@@ -5,8 +5,11 @@ import "./teacher-work";
 import "./admin";
 import "./parent";
 import "./kid";
-import { endSandbox, registerMocks, startSandbox } from "@/lib/tour/sandbox";
+import { endSandbox, recoverSandbox, registerMocks, startSandbox } from "@/lib/tour/sandbox";
 import { api, session } from "@/lib/api";
+
+// تاب اتقفل وسط تجربة: نرجّع البيانات الحقيقية قبل أي طلب
+recoverSandbox();
 
 // للاختبارات فقط (خادم التطوير)
 if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {

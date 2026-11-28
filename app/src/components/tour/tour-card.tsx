@@ -4,11 +4,14 @@ import { Button } from "@/components/ui/button";
 import { KidBuddy } from "@/components/kid-buddy";
 import { arNum } from "@/lib/quran";
 import { useTour } from "./tour-provider";
+import { useSandbox } from "@/lib/tour/sandbox";
 
 // بطاقة «رحلة التعلّم» في الصفحة الرئيسية لكل دور: الشخصية + التقدم + كمّل
 export function TourCard() {
   const tour = useTour();
-  if (!tour?.role || !tour.loaded || !tour.stages.length) return null;
+  const sb = useSandbox();
+  // أثناء التجربة ما نبدأش مرحلة تانية جواها
+  if (sb || !tour?.role || !tour.loaded || !tour.stages.length) return null;
   const { stages, statusOf, progress, setOpenMap, start, txt } = tour;
   const finished = stages.filter((s) => statusOf(s.id) === "done" || statusOf(s.id) === "skipped").length;
   if (progress?.hidden || finished >= stages.length) return null;

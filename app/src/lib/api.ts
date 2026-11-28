@@ -28,9 +28,10 @@ export const session = {
   save: (d: { token: string; user: User }) => { safeSet(TOKEN_KEY, d.token); safeSet(USER_KEY, JSON.stringify(d.user)); },
   // الخروج يمسح بيانات صاحب الحساب من الجهاز (سجل الصلوات، اختيار الفصل، نصوص الإشعارات باسمه)
   clear: () => {
-    endSandbox(); // الخروج أثناء رحلة التعلّم يمسح بيانات التجربة ويرجّع الكاش كما كان
+    endSandbox({ restore: false }); // الخروج أثناء رحلة التعلّم: بيانات التجربة واللقطة تتمسح، ومفاتيح صاحب الحساب ما ترجعش
+    try { sessionStorage.removeItem("serah_tour_active"); sessionStorage.removeItem("serah_tour_offer"); } catch { /* لا شيء */ }
     safeSet(TOKEN_KEY, null); safeSet(USER_KEY, null);
-    try { Object.keys(localStorage).filter((k) => k.startsWith("serah_plog:") || k.startsWith("serah_me:") || k === "serah_parent_kid" || k === "serah_class" || k === "serah_q_prefs_t").forEach((k) => localStorage.removeItem(k)); } catch { /* لا شيء */ }
+    try { Object.keys(localStorage).filter((k) => k.startsWith("serah_plog:") || k.startsWith("serah_me:") || k.startsWith("serah_tour:") || k === "serah_parent_kid" || k === "serah_class" || k === "serah_q_prefs_t").forEach((k) => localStorage.removeItem(k)); } catch { /* لا شيء */ }
     try { void caches.delete("serah-notify"); } catch { /* لا شيء */ }
   },
 };
