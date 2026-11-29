@@ -79,9 +79,9 @@ function Inner({ lecture, onClose, onChanged }: { lecture: Lecture; onClose: () 
       <DialogHeader><DialogTitle>تعديل المحاضرة</DialogTitle></DialogHeader>
       <div className="grid gap-3">
         <div className="grid gap-1.5"><Label htmlFor="le-title">العنوان</Label><Input id="le-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className="h-12 rounded-xl text-base" /></div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="le-date">التاريخ</Label><Input id="le-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-12 rounded-xl" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="le-prophet">عن أي نبي؟</Label><ProphetSelect id="le-prophet" value={prophet} onChange={setProphet} /></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5"><Label htmlFor="le-date">التاريخ</Label><Input id="le-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-12 rounded-xl" /></div>
+          <div className="grid min-w-0 gap-1.5"><Label htmlFor="le-prophet">عن أي نبي؟</Label><ProphetSelect id="le-prophet" value={prophet} onChange={setProphet} /></div>
         </div>
         <div className="grid gap-1.5"><Label htmlFor="le-notes">ملاحظات</Label><Textarea id="le-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
 

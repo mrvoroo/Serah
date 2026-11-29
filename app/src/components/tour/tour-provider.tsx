@@ -32,7 +32,8 @@ export type TourApi = {
   statusOf: (id: string) => "done" | "skipped" | "open" | "locked";
   txt: (t: Txt | undefined) => string;
   openMap: boolean; setOpenMap: (o: boolean) => void;
-  offerNext: Stage | null; setOfferNext: (s: Stage | null) => void;
+  // المرحلة اللي خلصت دلوقتي: البطاقة في الرئيسية تنوّر علشان اليوزر يختار اللي بعدها بنفسه
+  justFinished: boolean;
 };
 const Ctx = createContext<TourApi | null>(null);
 export const useTour = () => useContext(Ctx);
@@ -42,10 +43,10 @@ const norm = (p: string) => (p.endsWith("/") ? p : p + "/");
 const empty = (first = ""): TourProgress => ({ done: [], skipped: [], current: first, hidden: false, welcomed: true });
 // الخطوة الحالية مربوطة بصاحب الحساب (حساب تاني في نفس التاب ما يكمّلش رحلة غيره)
 function readActive(): Active | null { try { const r = sessionStorage.getItem(ACTIVE); const a = r ? (JSON.parse(r) as Active) : null; return a && a.uid === session.user()?.user_id ? a : null; } catch { return null; } }
-// عرض «المرحلة اللي بعدها» يعيش بعد التحميل الكامل اللي بيحصل في آخر مرحلة التجربة
-const OFFER = "serah_tour_offer";
-const readOffer = () => { try { return sessionStorage.getItem(OFFER) ?? ""; } catch { return ""; } };
-const writeOffer = (id: string) => { try { if (id) sessionStorage.setItem(OFFER, id); else sessionStorage.removeItem(OFFER); } catch { /* */ } };
+// «خلصت مرحلة»: البطاقة تنوّر في الرئيسية (يعيش بعد التحميل الكامل في آخر مرحلة التجربة). ما بنتنقلش لمرحلة تانية لوحدنا أبدًا
+const GLOW = "serah_tour_glow";
+const readGlow = () => { try { return sessionStorage.getItem(GLOW) === "1"; } catch { return false; } };
+const writeGlow = (on: boolean) => { try { if (on) sessionStorage.setItem(GLOW, "1"); else sessionStorage.removeItem(GLOW); } catch { /* */ } };
 function writeActive(a: Active | null) { try { if (a) sessionStorage.setItem(ACTIVE, JSON.stringify({ ...a, uid: session.user()?.user_id })); else sessionStorage.removeItem(ACTIVE); } catch { /* */ } }
 
 export function TourProvider({ children }: { children: ReactNode }) {
@@ -56,7 +57,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [activeRef, setActiveRef] = useState<Active | null>(null);
   const [openMap, setOpenMap] = useState(false);
-  const [offerNext, setOfferNext] = useState<Stage | null>(null);
+  const [justFinished, setJustFinished] = useState(false);
   const [stagesVer, setStagesVer] = useState(0);
   const role = !TOUR_ENABLED || viewAsInfo() ? null : tourRole(user?.role);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,9 +77,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     loadProgress().then((p) => {
       if (!alive) return;
       setProgress(p); setLoaded(true);
-      const off = readOffer(); writeOffer("");
-      const nx = off ? stagesFor(role).find((x) => x.id === off) : null;
-      if (nx && !(p?.done.includes(nx.id) || p?.skipped.includes(nx.id))) setOfferNext(nx);
+      if (readGlow()) setJustFinished(true);
     });
     return () => { alive = false; };
   }, [role, user?.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,7 +113,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (!st) return;
     // رفع حقيقي شغال: ما نعملش تحميل كامل يقطعه
     if (st.practice && uploadBusy()) { toast.info(txt({ m: "استنى الرفع يخلص الأول، وبعدين ابدأ المرحلة", f: "استني الرفع يخلص الأول، وبعدين ابدئي المرحلة" })); return; }
-    setOpenMap(false); setOfferNext(null);
+    setOpenMap(false); setJustFinished(false); writeGlow(false);
     const p = progressRef.current ?? empty(id);
     setActive({ stageId: id, index: 0 });
     if (!st.practice) void persist({ ...p, current: id, welcomed: true });
@@ -140,11 +139,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
       const i = stages.findIndex((s) => s.id === st.id);
       const nxt = stages.slice(i + 1).find((s) => !done.includes(s.id) && !skipped.includes(s.id)) ?? null;
       saving = persist({ ...p, done, skipped, current: nxt?.id ?? "" });
-      setOfferNext(nxt);
-      writeOffer(nxt?.id ?? "");
+      if (nxt) { setJustFinished(true); writeGlow(true); }
     }
-    if (sandboxActive()) { endSandbox(); void saving.finally(() => leaveTo(home)); } else writeOffer("");
-  }, [stageById, stages, persist, home]);
+    // بعد أي مرحلة: رجوع للرئيسية والبطاقة منوّرة، واليوزر يختار المرحلة اللي بعدها لو حابب
+    if (sandboxActive()) { endSandbox(); void saving.finally(() => leaveTo(home)); }
+    else if (mark && norm(path) !== norm(home)) router.push(home);
+  }, [stageById, stages, persist, home, path, router]);
 
   const active = useMemo(() => {
     if (!activeRef) return null;
@@ -206,7 +206,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const apiObj: TourApi = {
     role, stages, progress, loaded, active,
     next, back, start, finishStage: () => close("done"), skipStage: () => close("skipped"), stop: () => close(null), restart, hide,
-    isAvailable, statusOf, txt, openMap, setOpenMap, offerNext, setOfferNext,
+    isAvailable, statusOf, txt, openMap, setOpenMap, justFinished,
   };
 
   const apiRef = useRef(apiObj); apiRef.current = apiObj;

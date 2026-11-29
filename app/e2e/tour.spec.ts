@@ -50,19 +50,24 @@ test.describe("مشغّل رحلة التعلّم", () => {
     await expect(page.getByTestId("tour-next")).toBeVisible({ timeout: 4000 });
     await page.getByTestId("tour-next").click();
     await page.getByTestId("tour-finish").click();
-    await expect(page.getByTestId("tour-offer")).toBeVisible();
+    // مفيش انتقال تلقائي: يرجع للرئيسية والكارت ينوّر من غير أي نافذة
+    await expect(page).toHaveURL(/\/teacher\/$/);
+    await expect(page.getByTestId("tour-bubble")).toHaveCount(0);
+    await expect(page.locator('[data-testid="tour-card"][data-glow="1"]')).toBeVisible();
     await expect.poll(() => (be.state.progress as { done: string[] } | null)?.done ?? []).toContain("x-one");
   });
 
-  test("تخطّي المرحلة يفتح اللي بعدها ويحفظ skipped، والتقدم يكمل بعد التحديث", async ({ page }) => {
+  test("تخطّي المرحلة يرجّع للكارت المنوّر ويحفظ skipped، والتقدم يكمل بعد التحديث", async ({ page }) => {
     const be = await backend(page, TEACHER, { progress: { done: [], skipped: [], current: "", hidden: false, welcomed: true } });
     await page.goto("/Serah/teacher/settings/");
     await load(page);
     await startStage(page, "x-one");
     await page.getByTestId("tour-skip-stage").click();
     await expect.poll(() => (be.state.progress as { skipped: string[] } | null)?.skipped ?? []).toContain("x-one");
-    await expect(page.getByTestId("tour-offer")).toBeVisible();
-    await page.getByTestId("tour-offer-start").click();
+    await expect(page.locator('[data-testid="tour-card"][data-glow="1"]')).toBeVisible();
+    await expect(page.getByTestId("tour-bubble")).toHaveCount(0);
+    await page.getByTestId("tour-card-open").click();
+    await page.getByTestId("tour-stage-x-two").click();
     await expect(page.getByTestId("tour-text")).toHaveText("روحي للطلاب");
     await page.reload();
     await load(page);

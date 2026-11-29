@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   basePath,
   trailingSlash: true,
   images: { unoptimized: true },
+  // للتجربة من الموبايل على نفس الواي فاي (وقت التطوير بس، مالوش أثر على الموقع اللايف)
+  allowedDevOrigins: ["192.168.8.33", "192.168.*.*"],
   env: { NEXT_PUBLIC_BASE_PATH: basePath, NEXT_PUBLIC_BUILD_ID: buildId },
   turbopack: {
     rules: {
