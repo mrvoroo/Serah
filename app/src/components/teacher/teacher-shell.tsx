@@ -1,5 +1,6 @@
 "use client";
 import { guardNav } from "@/components/tour/nav-guard";
+import { useTour } from "@/components/tour/tour-provider";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -83,6 +84,7 @@ function NavList({ onNavigate, id, role }: { onNavigate?: () => void; id: string
 
 export function TeacherShell({ children, roles = ["teacher", "admin", "superadmin"] }: { children: ReactNode; roles?: Role[] }) {
   const user = useRequireRole(roles);
+  const tour = useTour();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const role = user?.role;
@@ -119,7 +121,8 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
           <div className="flex items-center gap-2"><HomeBack /><ThemeToggle /></div>
         </header>
         <main className="mx-auto max-w-6xl p-4 lg:p-6">{user ? children : null}</main>
-        {user && user.role !== "superadmin" && <EncouragementCloud />}
+        {/* أثناء رحلة التعلّم ما نزحمش الشاشة بسحابة «من هدي النبي ﷺ» */}
+        {user && user.role !== "superadmin" && !tour?.active && <EncouragementCloud />}
       </div>
     </div>
   );

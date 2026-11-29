@@ -180,12 +180,14 @@ test.describe("إصلاحات المراجعة", () => {
     void be;
   });
 
-  test("بعد ما مرحلة تجربة تخلص يظهر «المرحلة اللي بعدها» والتقدم محفوظ", async ({ page }) => {
+  test("بعد ما مرحلة تجربة تخلص يرجع للرئيسية والكارت ينوّر والتقدم محفوظ", async ({ page }) => {
     const be = await backend(page, TEACHER, { progress: DONE });
     await page.goto("/Serah/teacher/");
     await begin(page, "t-parents");
     await walk(page);
-    await expect(page.getByTestId("tour-offer")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('[data-testid="tour-card"][data-glow="1"]')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId("tour-bubble")).toHaveCount(0);
+    await expect(page.getByTestId("sandbox-banner")).toHaveCount(0);
     expect((be.state.progress as { done: string[] }).done).toContain("t-parents");
   });
 

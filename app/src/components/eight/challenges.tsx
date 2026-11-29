@@ -153,7 +153,7 @@ export function TeacherChallenges() {
           <div className="grid gap-1.5"><Label htmlFor="ch-from">من</Label><Input id="ch-from" type="date" value={f.starts} onChange={(e) => setF({ ...f, starts: e.target.value })} className="h-11 rounded-xl" /></div>
           <div className="grid gap-1.5"><Label htmlFor="ch-to">إلى</Label><Input id="ch-to" type="date" value={f.ends} onChange={(e) => setF({ ...f, ends: e.target.value })} className="h-11 rounded-xl" /></div>
         </div>
-        <Button type="submit" variant="hero" size="lg2" disabled={busy || f.title.trim().length < 3 || !f.unit.trim()}>{busy && <Loader2 className="animate-spin" />} ابدأ التحدي</Button>
+        <Button type="submit" variant="hero" size="lg2" data-tour="challenge-start" disabled={busy || f.title.trim().length < 3 || !f.unit.trim()}>{busy && <Loader2 className="animate-spin" />} ابدأ التحدي</Button>
       </form>
 
       {loading && !data ? <Skeleton className="h-40 rounded-[28px]" /> : list.length === 0 ? <p className="rounded-[24px] border bg-card p-5 text-center text-sm text-muted-foreground">لا توجد تحديات لهذا الفصل بعد</p> : (
