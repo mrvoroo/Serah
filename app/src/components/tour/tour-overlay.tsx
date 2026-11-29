@@ -32,6 +32,7 @@ export function TourOverlay() {
   const [layerOpen, setLayerOpen] = useState(false); // نافذة أو قائمة جانبية مفتوحة
   const [minimized, setMinimized] = useState(false);
   const [covered, setCovered] = useState(false); // العنصر تحت الفقاعة ومش ممكن نحركه
+  const [expanded, setExpanded] = useState(false); // اليوزر ضغط «المزيد»: الفقاعة كاملة لحد الخطوة الجاية
   const bubble = useRef<HTMLDivElement>(null);
   const narrow = typeof window !== "undefined" && window.innerWidth < 640;
   useEffect(() => setMounted(true), []);
@@ -51,14 +52,22 @@ export function TourOverlay() {
     return () => { ro?.disconnect(); root.classList.remove("tour-on"); root.style.removeProperty("--tour-pad"); };
   }, [active, mounted]);
 
+  // هل فيه نافذة/قائمة مفتوحة؟ بيتفحص طول الرحلة (حتى في خطوات الكلام اللي مالهاش عنصر)
+  useEffect(() => {
+    if (!active) return;
+    const check = () => setLayerOpen(overlayOpen() && window.innerWidth < 640);
+    check();
+    const id = window.setInterval(check, 250);
+    return () => { window.clearInterval(id); setLayerOpen(false); };
+  }, [active]);
+
   // البحث عن العنصر ومتابعة مكانه كل فريم (قراءة مكان عنصر واحد بس)
   useLayoutEffect(() => {
-    setHelp(false); setMissing(false); setBox(null); setMinimized(false); setCovered(false);
+    setHelp(false); setMissing(false); setBox(null); setMinimized(false); setCovered(false); setExpanded(false);
     if (!want) return;
     let raf = 0, el: Element | null = null, lastQuery = 0, scrolledFor: Element | null = null, menu = false;
     const t0 = performance.now();
     const loop = (now: number) => {
-      setLayerOpen(overlayOpen() && window.innerWidth < 640);
       if (!el || !el.isConnected || now - lastQuery > 500) {
         lastQuery = now;
         el = findTarget(want); menu = false;
@@ -110,9 +119,11 @@ export function TourOverlay() {
   const waiting = step.kind === "point" || step.kind === "go" || step.kind === "wait";
   const pad = 6;
   // شريط صغير: نافذة/قائمة مفتوحة على الموبايل، أو اليوزر صغّرها، أو العنصر تحت الفقاعة
-  const mini = (layerOpen || minimized || covered) && step.kind !== "done";
+  // خطوات الكلام («التالي») ما تتصغرش لوحدها: لازم تتقري ويتضغط «التالي»
+  const auto = (layerOpen || covered) && waiting && !expanded;
+  const mini = (auto || minimized) && step.kind !== "done";
   // مكان الشريط الصغير: فوق لو فيه نافذة/قائمة أو العنصر تحت، وإلا تحت
-  const miniTop = layerOpen || covered;
+  const miniTop = auto;
   const hint = step.kind === "wait" ? tour.txt({ m: "مستنيك…", f: "مستنياكِ…" })
     : tour.role === "kid" ? tour.txt({ m: "دوس على المكان المنوّر ✨", f: "دوسي على المكان المنوّر ✨" })
     : tour.txt({ m: "اضغط على المكان المنوّر", f: "اضغطي على المكان المنوّر" });
@@ -127,10 +138,10 @@ export function TourOverlay() {
       <div ref={bubble} role="dialog" aria-label={`رحلة التعلّم: ${tour.txt(active.stage.title)}`} data-testid="tour-bubble"
         className={cn("pointer-events-auto fixed z-[85] sm:end-6 sm:start-auto sm:w-[25rem]",
           // جوه نافذة على الموبايل: الشريط ناحية اليمين بس علشان ما يغطيش زرار ✕ بتاع النافذة
-          mini && layerOpen ? "start-3 end-16 max-w-sm" : "inset-x-3 mx-auto max-w-md sm:mx-0",
+          mini && miniTop && layerOpen ? "start-3 end-16 max-w-sm" : "inset-x-3 mx-auto max-w-md sm:mx-0",
           mini && miniTop ? "top-[calc(2.75rem+env(safe-area-inset-top))]" : bottomNav ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]")}>
         {mini ? (
-          <button type="button" onClick={() => { setMinimized(false); setCovered(false); }} data-testid="tour-mini"
+          <button type="button" onClick={() => { setMinimized(false); setExpanded(true); }} data-testid="tour-mini"
             className="flex w-full items-center gap-2 rounded-[20px] border border-gold/50 bg-card/95 p-2 text-start shadow-soft backdrop-blur">
             <span className="shrink-0"><KidBuddy mood="helping" size={38} float={false} /></span>
             <span data-testid="tour-text" className="line-clamp-2 flex-1 text-sm leading-6">{text}</span>
