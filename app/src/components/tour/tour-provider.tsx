@@ -8,6 +8,7 @@ import { endSandbox, sandboxActive, startSandbox } from "@/lib/tour/sandbox";
 import { loadProgress, saveProgress } from "@/lib/tour/progress";
 import { overrideStages, PRACTICE_INTRO, stagesFor, tourRole } from "@/lib/tour/stages";
 import { isStandalone } from "@/lib/install";
+import { TOUR_ENABLED } from "@/lib/tour/enabled";
 import { pushState } from "@/lib/push";
 import { uploadBusy } from "@/lib/upload";
 import { toast } from "sonner";
@@ -57,7 +58,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [openMap, setOpenMap] = useState(false);
   const [offerNext, setOfferNext] = useState<Stage | null>(null);
   const [stagesVer, setStagesVer] = useState(0);
-  const role = viewAsInfo() ? null : tourRole(user?.role);
+  const role = !TOUR_ENABLED || viewAsInfo() ? null : tourRole(user?.role);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stages = useMemo(() => (role ? stagesFor(role) : []), [role, stagesVer]);
   const progressRef = useRef(progress); progressRef.current = progress;

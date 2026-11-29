@@ -67,11 +67,11 @@ export default function SettingsPage() {
           )}
           {tgUrl && <p className="text-xs text-muted-foreground">الرابط صالح لمدة ١٥ دقيقة ولمرة واحدة.</p>}
         </section>
-        <section className="flex flex-col gap-3 rounded-[24px] border bg-card p-5 shadow-soft lg:col-span-2">
+        {tour?.role && <section className="flex flex-col gap-3 rounded-[24px] border bg-card p-5 shadow-soft lg:col-span-2">
           <div className="flex items-center gap-2"><Icon3D name="sparkles" size={32} float /><h2 className="font-heading text-lg font-extrabold">رحلة التعلّم</h2></div>
           <p className="text-sm leading-7 text-muted-foreground">جولة خطوة بخطوة مع المرشدة تعرّفكِ على كل حاجة في المنصة، ببيانات تجريبية بتتمسح.</p>
           <Button variant="secondary" size="lg2" data-tour="settings-tour" onClick={() => tour?.restart()}>ابدئي رحلة التعلّم من الأول</Button>
-        </section>
+        </section>}
       </div>
     </div>
   );
