@@ -29,6 +29,7 @@ jobs:
       - run: npx next build
         env:
           NEXT_PUBLIC_BASE_PATH: ""  # الموقع على imuntaha.com من الجذر (التطوير المحلي يبقى تحت /Serah)
+          NEXT_PUBLIC_TOUR: "1"  # رحلة التعلّم ظاهرة على اللايف (شيلها علشان تخفيها)
           NEXT_TELEMETRY_DISABLED: "1"
       - run: touch out/.nojekyll
       - uses: actions/configure-pages@v5
