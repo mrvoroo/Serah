@@ -8,14 +8,14 @@ const ADMIN = { user_id: "T1", name: "المعلمة", role: "admin", class_id: 
 const KID = { user_id: "S1", name: "يوسف", role: "student", class_id: "C1", avatar: "🌟", gender: "m" };
 const ROOM = { live_id: "V1", domain: "live.example.com", room: "muntahaabc", jwt: "h.b.s", title: "قصة يوسف", started_at: "2026-11-07T07:00:00Z" };
 
-async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean } = {}) {
+async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean; serverRec?: boolean } = {}) {
   const calls: Call[] = [];
   let live = !!opts.live, ended = false;
   await page.clock.setFixedTime(new Date("2026-11-07T10:00:00+03:00")); // السبت
   await page.route(/script\.google\.com\/macros/, async (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
-    const state = { ready: true, domain: "live.example.com", live: live ? { ...ROOM, status: "live", ended_at: "", lecture_id: "", teacher: "أ. المعلمة" } : null,
+    const state = { ready: true, serverRec: !!opts.serverRec, recOn: !!opts.serverRec && live && calls.filter((c) => c.action === "liveState").length > 2, domain: "live.example.com", live: live ? { ...ROOM, status: "live", ended_at: "", lecture_id: "", teacher: "أ. المعلمة" } : null,
       slots: [{ slot_id: "W1", title: "قصص الأنبياء", week_min: 3720, minutes: 60 }], recent: [...(ended ? [{ ...ROOM, status: "ended", ended_at: "x", lecture_id: "L10", teacher: "", present: 1, partial: 0 }] : []), { ...ROOM, live_id: "V0", title: "قصة نوح", status: "ended", ended_at: "x", lecture_id: "L9", teacher: "", present: 3, partial: 1 }] };
     const data = b.action === "liveState" ? state
       : b.action === "liveStart" ? (live = true, { ...ROOM, fresh: true, mine: true })
@@ -25,7 +25,9 @@ async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBea
       : b.action === "liveBeat" ? (opts.endedOnBeat ? (live = false, { ended: true }) : { seconds: 0 })
       : b.action === "liveAttendance" ? [{ user_id: "S1", name: "يوسف", avatar: "🌟", seconds: 1500, status: "present", override: false }, { user_id: "S2", name: "مريم", avatar: "🌙", seconds: 0, status: "absent", override: false }]
       : b.action === "startUpload" ? { uploadUrl: "https://upload.test/session" }
-      : b.action === "me" ? { points: 0, attended: [], rank: 1, total: 2 } : [];
+      : b.action === "me" ? { points: 0, attended: [], rank: 1, total: 2 }
+      // الرحلة خلصت ترحيبها (نافذة الترحيب ما تغطيش الصفحة في الاختبار)
+      : b.action === "tourGet" ? { progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } } : [];
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
   });
   // مكتبة Jitsi وهمية: تحفظ الإعدادات وتعلن الدخول فورًا
@@ -70,6 +72,21 @@ test("المعلمة: ضغطة تبدأ المحاضرة والتسجيل، وض
   expect(calls.find((c) => c.action === "liveEnd")).toMatchObject({ live_id: "V1" });
   expect(calls.find((c) => c.action === "liveAttach")).toMatchObject({ live_id: "V1", audio_file_id: "rec-file" });
   await expect(page.getByRole("list", { name: "حضور قصة يوسف" }).getByRole("combobox", { name: "حالة مريم" })).toHaveValue("absent");
+});
+
+test("التسجيل من السيرفر: جهاز المعلمة ما يسجلش، وتشوف حالة مسجّل السيرفر، والتسجيل يوصل مسودة بعد الإنهاء", async ({ page }) => {
+  const calls = await mock(page, ADMIN, { serverRec: true });
+  await page.goto("/Serah/teacher/live/");
+  await expect(page.getByText(/التسجيل بيتعمل تلقائيًا من السيرفر/)).toBeVisible();
+  await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+  await expect(page.getByTestId("srv-rec")).toContainText(/التسجيل (هيبدأ|شغال)/);
+  await expect(page.getByTestId("srv-rec")).toHaveText(/التسجيل شغال/, { timeout: 40000 });
+  expect(calls.some((c) => c.action === "startUpload")).toBe(false); // مفيش تسجيل من المتصفح
+  await page.getByRole("button", { name: "إنهاء المحاضرة" }).click();
+  await page.getByRole("button", { name: "نعم، إنهاء" }).click();
+  await expect(page.getByText(/التسجيل بيتجهز، وهيوصل للمعلمة الأدمن كمسودة/)).toBeVisible();
+  expect(calls.some((c) => c.action === "liveAttach")).toBe(false);
 });
 
 test("الأدمن تضيف موعدًا أسبوعيًا بتوقيت جهازها، وكشف حضور محاضرة سابقة يتعدل", async ({ page }) => {

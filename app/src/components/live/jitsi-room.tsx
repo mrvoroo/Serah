@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { loadJitsi, type JitsiApi, type LiveRoom } from "@/lib/live";
 
 // غرفة المحاضرة داخل المنصة (سيرفر Jitsi الخاص): بدون صفحة انتظار ولا طلب تنزيل تطبيق.
@@ -9,8 +10,8 @@ import { loadJitsi, type JitsiApi, type LiveRoom } from "@/lib/live";
 const KID_TOOLS = ["microphone", "raisehand", "fullscreen", "hangup"];
 const TEACHER_TOOLS = ["microphone", "camera", "desktop", "raisehand", "participants-pane", "mute-everyone", "tileview", "fullscreen"];
 
-type Props = { room: LiveRoom; teacher: boolean; onJoined?: () => void; onLeft?: () => void; onMute?: (muted: boolean) => void; onApi?: (api: JitsiApi | null) => void };
-export function JitsiRoom({ room, teacher, onJoined, onLeft, onMute, onApi }: Props) {
+type Props = { room: LiveRoom; teacher: boolean; className?: string; onJoined?: () => void; onLeft?: () => void; onMute?: (muted: boolean) => void; onApi?: (api: JitsiApi | null) => void };
+export function JitsiRoom({ room, teacher, className, onJoined, onLeft, onMute, onApi }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cb = useRef({ onJoined, onLeft, onMute, onApi });
   const [err, setErr] = useState("");
@@ -50,7 +51,7 @@ export function JitsiRoom({ room, teacher, onJoined, onLeft, onMute, onApi }: Pr
   }, [room.domain, room.room, room.jwt, room.title, teacher, attempt]);
 
   return (
-    <div className="relative h-[70dvh] min-h-[420px] w-full overflow-hidden rounded-[24px] bg-[#111] shadow-soft">
+    <div className={cn("relative h-[70dvh] min-h-[420px] w-full overflow-hidden rounded-[24px] bg-[#111] shadow-soft", className)}>
       <div ref={box} className="absolute inset-0" data-testid="jitsi-box" />
       {!ready && !err && <div className="pointer-events-none absolute inset-0 grid place-items-center text-white/80"><span className="flex items-center gap-2"><Loader2 className="size-5 animate-spin" /> جارٍ فتح المحاضرة…</span></div>}
       {err && !ready && (

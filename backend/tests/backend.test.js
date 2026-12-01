@@ -1488,6 +1488,44 @@ test('المحاضرات المباشرة: مواعيد للأدمن، بدء ف
   assert.strictEqual(t.g.rows_('Lectures').filter(l => l.notes === 'تسجيل محاضرة مباشرة').length, 2);
 });
 
+test('تسجيل المحاضرة من السيرفر: توقيع بالسر، المسجّل مشارك عادي، نبضة، رابط رفع، ومسودة باسم المعلمة بعد الانتهاء', () => {
+  const t = setup();
+  const SEC = 'jsecret-0123456789-0123456789-abc';
+  t.props.JITSI_DOMAIN = 'live.example.com'; t.props.JITSI_SECRET = SEC; t.props.REC_SERVER = '1'; t.props.FOLDER_audio = 'fa';
+  const tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
+  const sign = (action, live_id = '', ts = Math.floor(Date.now() / 1000)) => ({ ts, live_id, sig: crypto.createHmac('sha256', SEC).update(action + ':' + ts + ':' + live_id).digest('hex') });
+  // من غير توقيع صحيح: مرفوض
+  assert.ok(!t.call('recRooms', {}).ok);
+  assert.ok(!t.call('recRooms', { ...sign('recRooms'), sig: 'f'.repeat(64) }).ok, 'bad sig');
+  assert.ok(!t.call('recRooms', sign('recRooms', '', Math.floor(Date.now() / 1000) - 900)).ok, 'stale');
+  assert.ok(!t.call('recRooms', sign('recBeat')).ok, 'signature bound to action');
+  assert.deepStrictEqual(t.call('recRooms', sign('recRooms')).data.rooms, []);
+  const st = t.call('liveStart', { title: 'قصة يونس' }, tch);
+  const rooms = t.call('recRooms', sign('recRooms')).data.rooms;
+  assert.strictEqual(rooms.length, 1); assert.strictEqual(rooms[0].room, st.data.room);
+  const body = JSON.parse(Buffer.from(rooms[0].jwt.split('.')[1], 'base64url').toString());
+  assert.strictEqual(body.context.user.moderator, false); assert.strictEqual(body.context.user.affiliation, 'member'); assert.strictEqual(body.context.user.id, 'rec');
+  // المعلمة تشوف إن التسجيل من السيرفر شغال بعد النبضة
+  assert.strictEqual(t.call('liveState', {}, tch).data.serverRec, true);
+  assert.strictEqual(t.call('liveState', {}, tch).data.recOn, false);
+  assert.strictEqual(t.call('recBeat', sign('recBeat', st.data.live_id)).data.live, true);
+  assert.strictEqual(t.call('liveState', {}, tch).data.recOn, true);
+  assert.ok(!t.call('recBeat', sign('recBeat', 'V-other')).ok, 'signature bound to live_id');
+  // قبل الانتهاء: ما ينفعش يتعمل مسودة
+  assert.ok(!t.call('recDone', { ...sign('recDone', st.data.live_id), file_id: 'rec1', duration_sec: 300 }).ok);
+  assert.ok(t.call('liveEnd', { live_id: st.data.live_id }, tch).ok);
+  assert.strictEqual(t.call('recBeat', sign('recBeat', st.data.live_id)).data.live, false);
+  assert.strictEqual(t.call('recRooms', sign('recRooms')).data.rooms.length, 0);
+  assert.strictEqual(t.call('recUpload', sign('recUpload', st.data.live_id)).data.uploadUrl, 'https://upload/session');
+  const done = t.call('recDone', { ...sign('recDone', st.data.live_id), file_id: 'rec1', duration_sec: 300 });
+  assert.ok(done.ok, JSON.stringify(done));
+  const lec = t.g.rows_('Lectures').find(l => l.lecture_id === done.data.lecture_id);
+  assert.strictEqual(lec.status, 'draft'); assert.strictEqual(lec.title, 'قصة يونس'); assert.strictEqual(lec.created_by, 'T2');
+  // مرة تانية: نفس المسودة، ورابط الرفع ما يتطلبش تاني
+  assert.strictEqual(t.call('recDone', { ...sign('recDone', st.data.live_id), file_id: 'rec1' }).data.lecture_id, done.data.lecture_id);
+  assert.strictEqual(t.call('recUpload', sign('recUpload', st.data.live_id)).data.done, true);
+});
+
 test('المحاضرات المباشرة: تنتهي تلقائيًا بعد ٤ ساعات، وفصل آخر لا يرى الغرفة', () => {
   const t = setup();
   t.props.JITSI_DOMAIN = 'live.example.com'; t.props.JITSI_SECRET = 'jsecret-0123456789-0123456789-abc';

@@ -36,7 +36,7 @@ const SCHEMA = {
   // week_min = الدقيقة من بداية الأسبوع بالتوقيت المحلي لمنطقة tz (لا يتغير مع التوقيت الصيفي)
   LiveSlots:    ['slot_id', 'class_id', 'title', 'week_min', 'minutes', 'created_by', 'created_at', 'tz'],
   // teacher_seen: آخر نبضة من صفحة المعلمة (لإنهاء المحاضرة المنسية)
-  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen'],
+  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen', 'rec_at'],
   LiveAttend:   ['key', 'live_id', 'user_id', 'first_at', 'last_at', 'seconds', 'status', 'points', 'override'],
   ProphetContent:['item_id', 'prophet_id', 'kind', 'title', 'body', 'file_id', 'url', 'sort', 'visible', 'approved', 'created_by', 'created_at'],
   // محتوى الصلاة من الأدمن: روابط فيديوهات يوتيوب لأماكن ثابتة (key = how:<id> أو vid:<id>)، وأذكار إضافية للأطفال
@@ -2318,7 +2318,9 @@ Object.assign(POLICY, {
   liveState: { min: 'student' }, liveJoin: { min: 'student' }, liveBeat: { min: 'student', write: 1 },
   liveStart: { min: 'teacher', write: 1, audit: 1 }, liveEnd: { min: 'teacher', write: 1, audit: 1 }, liveAttach: { min: 'teacher', write: 1, audit: 1 },
   liveAttendance: { min: 'teacher' }, liveSetAttend: { min: 'teacher', write: 1, audit: 1 },
-  liveSlotSave: { min: 'admin', write: 1, audit: 1 }, liveSlotDelete: { min: 'admin', write: 1, audit: 1 }
+  liveSlotSave: { min: 'admin', write: 1, audit: 1 }, liveSlotDelete: { min: 'admin', write: 1, audit: 1 },
+  // مسجّل سيرفر المحاضرات: بدون حساب، بتوقيع بالسر المشترك (recAuth_)
+  recRooms: { min: null }, recBeat: { min: null }, recUpload: { min: null }, recDone: { min: null }
 });
 
 function liveCfg_() { const d = String(prop_('JITSI_DOMAIN') || '').trim().toLowerCase(); return /^[a-z0-9.-]{3,100}$/.test(d) ? d : ''; }
@@ -2335,15 +2337,15 @@ function ownLive_(me, p) {
   return s;
 }
 // توكن دخول الغرفة (HS256) بالصيغة التي يقرؤها Jitsi (prosody token auth)
-function jitsiJwt_(room, me) {
+function jitsiJwt_(room, me, who) {
   const secret = prop_('JITSI_SECRET');
   if (!secret || String(secret).length < 32 || !liveCfg_()) throw new Error('سيرفر المحاضرات لم يُجهَّز بعد');
-  const now = Math.floor(Date.now() / 1000), mod = me.role !== 'student', u = rows_('Users').find(x => x.user_id === me.user_id) || { name: '', role: me.role };
+  const now = Math.floor(Date.now() / 1000), mod = !who && me.role !== 'student', u = who ? { name: who.name } : rows_('Users').find(x => x.user_id === me.user_id) || { name: '', role: me.role };
   const b64 = (o) => Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, '');
   const body = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({
-    aud: 'jitsi', iss: prop_('JITSI_APP') || 'muntaha', sub: liveCfg_(), room, nbf: now - 60, exp: now + (mod ? LIVE_MAX_SEC : 1800), // الطفل: توكن ٣٠ دقيقة (يُفحص عند الدخول فقط) حتى لا يُستعمل بعد انتهاء المحاضرة
+    aud: 'jitsi', iss: prop_('JITSI_APP') || 'muntaha', sub: liveCfg_(), room, nbf: now - 60, exp: now + (mod || who ? LIVE_MAX_SEC : 1800), // الطفل: توكن ٣٠ دقيقة (يُفحص عند الدخول فقط) حتى لا يُستعمل بعد انتهاء المحاضرة
    
-    moderator: mod, context: { user: { id: me.user_id, name: mod ? teacherTitle_(u) : String(u.name || ''), moderator: mod, affiliation: mod ? 'owner' : 'member' } }
+    moderator: mod, context: { user: { id: who ? who.id : me.user_id, name: mod ? teacherTitle_(u) : String(u.name || ''), moderator: mod, affiliation: mod ? 'owner' : 'member' } }
   });
   return body + '.' + Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret)).replace(/=+$/, '');
 }
@@ -2389,9 +2391,11 @@ Object.assign(ACTIONS, {
   liveState: (p, me) => {
     const c = cls_(me, p), users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
     const live = liveNow_(c);
-    const out = { ready: !!(liveCfg_() && prop_('JITSI_SECRET')), domain: liveCfg_(), live: live ? liveOut_(live, users) : null,
+    const out = { ready: !!(liveCfg_() && prop_('JITSI_SECRET')), domain: liveCfg_(), live: live ? liveOut_(live, users) : null, serverRec: prop_('REC_SERVER') === '1',
       slots: rows_('LiveSlots').filter(s => s.class_id === c).map(slotOut_).sort((a, b) => a.week_min - b.week_min) };
     if (RANK[me.role] >= RANK.teacher) {
+      // التسجيل من السيرفر شغال لو المسجّل بعت نبضة في آخر دقيقتين
+      if (live) out.recOn = !!live.rec_at && Date.now() - new Date(live.rec_at).getTime() < 120000;
       const att = rows_('LiveAttend');
       out.recent = rows_('LiveSessions').filter(s => s.class_id === c && s.status === 'ended').sort((a, b) => String(b.started_at).localeCompare(String(a.started_at))).slice(0, 20)
         .map(s => Object.assign(liveOut_(s, users), { present: att.filter(a => a.live_id === s.live_id && a.status === 'present').length, partial: att.filter(a => a.live_id === s.live_id && a.status === 'partial').length }));
@@ -3869,3 +3873,64 @@ function tourBotPractice_(chat, t, m, st) {
   say_(chat, 'تمام! ✅ ده كان تسجيل تجريبي من رحلة التعلّم، ومش هيتحفظ.\nفي الحقيقة كان هيترفع على المنصة وتختاري النبي والصور، ويوصل للمراجعة.', menuKb_(t));
   return true;
 }
+
+
+/* ============ تسجيل المحاضرات من السيرفر ============
+ * مسجّل صغير على سيرفر المحاضرات بيدخل كل محاضرة جارية باسم «🎙️ التسجيل» ويسجل صوتها كله (المعلمة والأطفال)،
+ * فالتسجيل ما يعتمدش على جهاز المعلمة (الآيفون كان ممكن يطلّع التسجيل صامت).
+ * بعد انتهاء المحاضرة يرفع الملف (m4a) لدرايف مباشرة ويتحول لمحاضرة «مسودة» زي تسجيل المعلمة بالظبط.
+ * التوقيع: HMAC-SHA256(JITSI_SECRET, action:ts:live_id) بالـ hex — السر نفسه ما يتبعتش، والطلب صالح ٥ دقائق بس. */
+function recAuth_(action, p) {
+  const secret = String(prop_('JITSI_SECRET') || ''), ts = Math.floor(Number(p.ts) || 0), now = Math.floor(Date.now() / 1000);
+  if (secret.length < 32 || !liveCfg_() || Math.abs(now - ts) > 300) throw new Error('غير مصرح');
+  const sig = Utilities.computeHmacSha256Signature(action + ':' + ts + ':' + String(p.live_id || ''), secret)
+    .map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+  const got = String(p.sig || '');
+  let diff = got.length ^ sig.length;
+  for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ got.charCodeAt(i % Math.max(1, got.length));
+  if (diff) throw new Error('غير مصرح');
+  rate_('rec:' + action, 400, 3600);
+}
+function recLive_(p) {
+  const s = rows_('LiveSessions').find(x => x.live_id === String(p.live_id || ''));
+  if (!s) throw new Error('المحاضرة غير موجودة');
+  return s;
+}
+const REC_ID = { id: 'rec', name: '🎙️ التسجيل' };
+
+Object.assign(ACTIONS, {
+  // المحاضرات الجارية الآن (لكل الفصول) + توكن دخول للمسجّل (مشارك عادي من غير صلاحيات)
+  recRooms: (p) => {
+    recAuth_('recRooms', p);
+    return { domain: liveCfg_(), rooms: rows_('LiveSessions').filter(s => s.status === 'live')
+      .map(s => ({ live_id: s.live_id, room: s.room, title: s.title, started_at: s.started_at, jwt: jitsiJwt_(s.room, { role: 'student' }, REC_ID) })) };
+  },
+  // المسجّل شغال (المعلمة تشوف «التسجيل شغال من السيرفر»)
+  recBeat: (p) => {
+    recAuth_('recBeat', p);
+    const s = recLive_(p);
+    if (s.status === 'live') update_('LiveSessions', 'live_id', s.live_id, { rec_at: now_() });
+    return { live: s.status === 'live' };
+  },
+  // رابط رفع مباشر لدرايف (فولدر التسجيلات) بعد انتهاء المحاضرة
+  recUpload: (p) => {
+    recAuth_('recUpload', p);
+    const s = recLive_(p);
+    if (s.lecture_id) return { done: true, lecture_id: s.lecture_id };
+    const name = (String(s.title).slice(0, 80) + ' ' + String(s.started_at).slice(0, 10)).replace(/[\\/:*?"<>|]/g, ' ') + '.m4a';
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+      method: 'post', contentType: 'application/json; charset=UTF-8', payload: JSON.stringify({ name, parents: [prop_('FOLDER_audio')] }),
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': 'audio/mp4' }, muteHttpExceptions: true
+    });
+    if (res.getResponseCode() >= 300) throw new Error('تعذر بدء الرفع');
+    return { uploadUrl: res.getHeaders()['Location'] || res.getHeaders()['location'] };
+  },
+  // الملف اترفع: يبقى محاضرة «مسودة» باسم المعلمة اللي بدأت المحاضرة (بعد ما المحاضرة تنتهي بس)
+  recDone: (p) => {
+    recAuth_('recDone', p);
+    const s = recLive_(p);
+    if (s.status !== 'ended') throw new Error('المحاضرة لم تنتهِ بعد');
+    if (s.lecture_id) return { lecture_id: s.lecture_id };
+    return { lecture_id: liveLecture_(s, { user_id: s.started_by }, p.file_id, p.duration_sec) };
+  }
+});

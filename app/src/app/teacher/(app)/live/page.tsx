@@ -37,7 +37,7 @@ export default function TeacherLive() {
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
   const [askEnd, setAskEnd] = useState(false);
-  const [done, setDone] = useState<{ live_id: string; lecture: boolean; failed?: boolean } | null>(null);
+  const [done, setDone] = useState<{ live_id: string; lecture: boolean; failed?: boolean; server?: boolean } | null>(null);
   const [progress, setProgress] = useState(0);
   const [recOn, setRecOn] = useState<boolean | null>(() => (liveSession.get()?.rec ? true : null));
   const [silent, setSilent] = useState(false);
@@ -47,6 +47,9 @@ export default function TeacherLive() {
   const jitsi = useRef<JitsiApi | null>(null);
   const next = data ? nextSlot(data.slots) : null;
   const apple = typeof navigator !== "undefined" && isAppleMobile();
+  // التسجيل من السيرفر: جهاز المعلمة مش بيسجل خالص، والسيرفر بيسجل الصوت كله (يشتغل مع أي جهاز)
+  const serverRec = !!data?.serverRec;
+  const [srvOn, setSrvOn] = useState(false);
 
   // بعد إعادة تحميل الصفحة في نص محاضرة: نحفظ الجزء اللي اترفع قبلها
   useEffect(() => {
@@ -65,9 +68,11 @@ export default function TeacherLive() {
       api<{ ended?: boolean }>("liveBeat", { live_id: room.live_id }).catch(() => {});
       api<LiveAttendRow[]>("liveAttendance", { live_id: room.live_id }).then((r) => setHere(r.filter((x) => x.status === "here").length)).catch(() => {});
     };
-    tick(); const c = setInterval(tick, 60000);
-    return () => { clearInterval(t); clearInterval(c); };
-  }, [room]);
+    // حالة مسجّل السيرفر (بيدخل خلال ثواني من بداية المحاضرة)
+    const recTick = () => { if (serverRec) api<LiveState>("liveState").then((r) => setSrvOn(!!r.recOn)).catch(() => {}); };
+    tick(); recTick(); const c = setInterval(tick, 60000), rc = setInterval(recTick, 15000);
+    return () => { clearInterval(t); clearInterval(c); clearInterval(rc); };
+  }, [room, serverRec]);
   // لو أغلقت التبويب أثناء المحاضرة: تنبيه المتصفح
   useEffect(() => {
     if (!room) return;
@@ -79,7 +84,7 @@ export default function TeacherLive() {
   const enter = async (r: LiveRoom) => {
     setRoom(r); setInside(true); setDone(null);
     liveSession.set({ room: r, rec: rec.current });
-    if (r.mine && LiveRecorder.supported() && !rec.current) {
+    if (r.mine && !serverRec && LiveRecorder.supported() && !rec.current) {
       const x = new LiveRecorder();
       x.onSilent = () => setSilent(true);
       try { await x.start(r.live_id, `${r.title} ${new Date().toLocaleDateString("ar-EG")}`); rec.current = x; setRecOn(true); liveSession.set({ room: r, rec: x }); }
@@ -125,8 +130,8 @@ export default function TeacherLive() {
       }
     } catch { failed = true; toast.error("تعذّر حفظ التسجيل — بلّغي المطوّر"); }
     rec.current = null; liveSession.set(null);
-    setDone({ live_id: r.live_id, lecture: !!fileId && !failed, failed });
-    setRoom(null); setRecOn(null); setSaving(false); setBusy(false); setProgress(0); ending.current = false;
+    setDone({ live_id: r.live_id, lecture: !!fileId && !failed, failed, server: serverRec });
+    setRoom(null); setRecOn(null); setSrvOn(false); setSaving(false); setBusy(false); setProgress(0); ending.current = false;
     invalidate("liveState"); invalidate("lectures"); invalidate("dashboard"); reload();
   };
 
@@ -149,7 +154,10 @@ export default function TeacherLive() {
       {room && (
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2 rounded-[20px] border bg-card p-3 shadow-soft" aria-live="polite">
-            {recOn ? <span className="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2 font-bold text-red-600"><span className={cn("size-2.5 rounded-full bg-red-600", !muted && "animate-pulse")} /> {muted ? "التسجيل متوقف (المايك مكتوم)" : `التسجيل شغال ${clock(secs)}`}</span>
+            {serverRec ? (srvOn
+              ? <span data-testid="srv-rec" className="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2 font-bold text-red-600"><span className="size-2.5 animate-pulse rounded-full bg-red-600" /> التسجيل شغال</span>
+              : <span data-testid="srv-rec" className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm font-bold text-muted-foreground"><Loader2 className="size-4 animate-spin" /> التسجيل هيبدأ خلال ثواني…</span>)
+            : recOn ? <span className="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2 font-bold text-red-600"><span className={cn("size-2.5 rounded-full bg-red-600", !muted && "animate-pulse")} /> {muted ? "التسجيل متوقف (المايك مكتوم)" : `التسجيل شغال ${clock(secs)}`}</span>
               : <span className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm font-bold text-muted-foreground"><MicOff className="size-4" /> {room.mine ? "بدون تسجيل" : "التسجيل عند المعلمة التي بدأت"}</span>}
             <span className="flex items-center gap-1 rounded-xl bg-secondary px-3 py-2 text-sm font-bold"><Users className="size-4" /> {here.toLocaleString("ar-EG")} طفل موجود</span>
             <span className="min-w-0 flex-1 truncate font-heading font-extrabold">{room.title}</span>
@@ -159,7 +167,7 @@ export default function TeacherLive() {
           {silent && recOn && <p role="alert" className="flex gap-2 rounded-2xl bg-amber-500/15 p-3 text-sm font-bold leading-7 text-amber-800 dark:text-amber-200"><AlertTriangle className="size-5 shrink-0" /> الجهاز وقف المايك عن التسجيل. التسجيل ممكن يكون صامت — الأفضل لاب توب أو موبايل أندرويد.</p>}
           {saving ? <p className="flex items-center justify-center gap-2 rounded-[20px] bg-secondary p-4 text-center font-bold leading-8" aria-live="polite"><Loader2 className="size-5 animate-spin" /> جارٍ حفظ التسجيل{progress ? ` ${progress}%` : ""}… لا تقفلي الصفحة</p>
             : inside ? <JitsiRoom room={room} teacher onLeft={() => setAskEnd(true)} onMute={onMute} onApi={(a) => { jitsi.current = a; }} />
-            : <p className="rounded-[20px] bg-secondary/60 p-4 text-center leading-8">المحاضرة{recOn ? " والتسجيل" : ""} لسه شغالين. اضغطي «العودة للمحاضرة» أو «إنهاء المحاضرة» لما تخلصي.</p>}
+            : <p className="rounded-[20px] bg-secondary/60 p-4 text-center leading-8">المحاضرة{recOn || srvOn ? " والتسجيل" : ""} لسه شغالين. اضغطي «العودة للمحاضرة» أو «إنهاء المحاضرة» لما تخلصي.</p>}
         </section>
       )}
 
@@ -183,8 +191,8 @@ export default function TeacherLive() {
             <Button size="lg2" onClick={start} disabled={busy} className="mt-4 h-16 w-full rounded-2xl bg-white text-xl font-extrabold text-primary hover:bg-white/90">
               {busy ? <Loader2 className="animate-spin" /> : <Mic className="size-6" />} ابدئي المحاضرة الآن
             </Button>
-            {apple && <p role="alert" className="mt-3 rounded-2xl bg-white/15 p-3 text-sm font-bold leading-7">⚠️ على الآيفون والآيباد التسجيل ممكن يطلع صامت (الجهاز بيدي المايك للمحاضرة بس). لو هتسجلي، استخدمي لاب توب أو موبايل أندرويد.</p>}
-            <p className="mt-3 text-sm leading-7 text-white/85">💡 الأفضل من لاب توب أو تابلت على الشاحن. لو من الموبايل خلّي الشاشة مفتوحة طول المحاضرة عشان التسجيل.</p>
+            {apple && !serverRec && <p role="alert" className="mt-3 rounded-2xl bg-white/15 p-3 text-sm font-bold leading-7">⚠️ على الآيفون والآيباد التسجيل ممكن يطلع صامت (الجهاز بيدي المايك للمحاضرة بس). لو هتسجلي، استخدمي لاب توب أو موبايل أندرويد.</p>}
+            <p className="mt-3 text-sm leading-7 text-white/85">{serverRec ? "🎙️ التسجيل بيتعمل تلقائيًا من السيرفر، فشغّالة من أي جهاز (آيفون، أندرويد، كمبيوتر). الأفضل يكون على الشاحن." : "💡 الأفضل من لاب توب أو تابلت على الشاحن. لو من الموبايل خلّي الشاشة مفتوحة طول المحاضرة عشان التسجيل."}</p>
           </section>
         )
       )}
@@ -192,8 +200,8 @@ export default function TeacherLive() {
       {done && (
         <section className="rounded-[24px] border border-emerald-500/40 bg-emerald-500/5 p-4">
           <p className="flex items-center gap-2 font-heading text-lg font-extrabold"><CheckCircle2 className="size-6 text-emerald-600" /> تمت المحاضرة بحمد الله</p>
-          <p className="mt-1 leading-8 text-muted-foreground">{done.lecture ? "التسجيل وصل للمعلمة الأدمن للمراجعة والنشر." : done.failed ? "التسجيل ما اتحفظش للأسف." : "المحاضرة انتهت بدون تسجيل."} وكشف الحضور جاهز تحت.</p>
-          {done.lecture && <Link href="/teacher/lectures/" className="mt-2 inline-block font-bold text-primary underline-offset-4 hover:underline">المسودات والمراجعة ←</Link>}
+          <p className="mt-1 leading-8 text-muted-foreground">{done.server ? "التسجيل بيتجهز، وهيوصل للمعلمة الأدمن كمسودة للمراجعة والنشر خلال دقايق." : done.lecture ? "التسجيل وصل للمعلمة الأدمن للمراجعة والنشر." : done.failed ? "التسجيل ما اتحفظش للأسف." : "المحاضرة انتهت بدون تسجيل."} وكشف الحضور جاهز تحت.</p>
+          {(done.lecture || done.server) && <Link href="/teacher/lectures/" className="mt-2 inline-block font-bold text-primary underline-offset-4 hover:underline">المسودات والمراجعة ←</Link>}
         </section>
       )}
 
