@@ -64,7 +64,13 @@ function boot() {
 }
 
 // ===== البيانات التجريبية =====
-const { g } = boot();
+const { g, props: mockProps } = boot();
+// سيرفر المحاضرات الحقيقي للتجربة المحلية (اختياري): backend/dev/jitsi.local.json = { "domain": "...", "secret": "..." }
+// الملف مستبعد من git — السر ما يتحطش في الكود أبدًا
+try {
+  const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'jitsi.local.json'), 'utf8'));
+  if (j.domain && j.secret) { mockProps.JITSI_DOMAIN = j.domain; mockProps.JITSI_SECRET = j.secret; console.log('live server:', j.domain); }
+} catch (e) { /* بدون سيرفر محاضرات */ }
 Object.keys(g.SCHEMA).forEach(g.ensureSheet_);
 const now = new Date().toISOString();
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); };

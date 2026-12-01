@@ -10,3 +10,6 @@ app/e2e/qa/
 
 # حسابات الخادم التجريبي المحلي (تتولد عند التشغيل)
 backend/dev/DEMO-ACCOUNTS.md
+
+# سر سيرفر المحاضرات للتجربة المحلية
+backend/dev/jitsi.local.json
