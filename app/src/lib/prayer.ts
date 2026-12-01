@@ -80,9 +80,8 @@ export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from 
   const at = (day: Date, h: number, m = 0) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i), t = timesFor(day, place), r = rng(Number(iso(day).replace(/-/g, "")));
-    // لكل صلاة تنبيهان: قبلها بـ١٠ دقائق «اقترب وقت الصلاة»، وعند الأذان «حان وقت الصلاة»
-    // وبعد الأذان بنصف ساعة «صليت الظهر؟» يفتح جدول الصلاة ليعلّم عليها (الخادم لا يرسله لمن علّم خلاص)
-    // لكل صلاة ٣ تنبيهات بس: قبلها بـ١٠ دقائق، وعند الأذان، و«صليت؟» بعده بنص ساعة
+    // لكل صلاة ٣ تنبيهات بس: قبلها بـ١٠ دقائق «اقترب وقت الصلاة»، وعند الأذان «حان وقت الصلاة»،
+    // و«صليت الظهر؟» بعده بنص ساعة يفتح جدول الصلاة ليعلّم عليها (الخادم لا يرسله لمن علّم خلاص)
     const pr: number[] = [];
     PRAYER_IDS.forEach((p) => { pr.push(sec(t[p]) - PRE_PRAYER_SEC, sec(t[p]), sec(t[p]) + ASK_AFTER_SEC); });
     if (prefs.prayer) PRAYER_IDS.forEach((p) => { out.push([sec(t[p]) - PRE_PRAYER_SEC, `pre:${p}`, i * 2]); out.push([sec(t[p]), `p:${p}`, i * 2 + 1]); out.push([sec(t[p]) + ASK_AFTER_SEC, `ask:${p}`, i]); });

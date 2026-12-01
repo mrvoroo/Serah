@@ -5,6 +5,10 @@ test.use({ timezoneId: "Asia/Riyadh", locale: "ar-SA" });
 
 type Call = { action: string; [k: string]: unknown };
 const GIRL = { user_id: "S2", name: "مريم", role: "student", class_id: "C1", avatar: "🌙", gender: "f" };
+// الرحلة التعريفية خلصت ترحيبها: نافذة الترحيب (حوار modal) تخفي باقي الصفحة عن الاختبار لو ظهرت
+const TOUR_DONE = { progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } };
+const reply = (route: Route, b: Call, data: unknown) =>
+  route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: b.action === "tourGet" ? TOUR_DONE : data }) });
 
 async function mock(page: Page) {
   const calls: Call[] = [];
@@ -15,10 +19,8 @@ async function mock(page: Page) {
     const data = b.action === "prayerLog" ? { days: { "2026-11-06": ["fajr", "dhuhr", "asr", "maghrib", "isha"] } }
       : b.action === "markPrayer" ? (b.done ? ["fajr"] : [])
       : b.action === "pushConfig" ? { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" }
-      : b.action === "pushSubscribe" ? { key: "a".repeat(64) }
-      // الرحلة خلصت ترحيبها (نافذة الترحيب ما تغطيش الصفحة في الاختبار)
-      : b.action === "tourGet" ? { progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } } : [];
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
+      : b.action === "pushSubscribe" ? { key: "a".repeat(64) } : [];
+    return reply(route, b, data);
   });
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, GIRL);
   return calls;
@@ -114,10 +116,9 @@ test("جدول الصلوات: علامات الصح محفوظة على الج�
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => { release = r; });
   await page.route(/script\.google\.com\/macros/, async (route) => {
-    const b = JSON.parse(route.request().postData() || "{}");
+    const b = JSON.parse(route.request().postData() || "{}") as Call;
     if (b.action === "prayerLog") await gate; // الخادم بطيء
-    const data = b.action === "prayerLog" ? { days: { "2026-11-07": ["fajr", "dhuhr"] } } : [];
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
+    return reply(route, b, b.action === "prayerLog" ? { days: { "2026-11-07": ["fajr", "dhuhr"] } } : []);
   });
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, GIRL);
   await page.goto("/Serah/kid/prayer/");
@@ -133,9 +134,9 @@ test("جدول الصلوات: علامات الصح محفوظة على الج�
   const gate2 = new Promise<void>((r) => { release2 = r; });
   await page.unroute(/script\.google\.com\/macros/);
   await page.route(/script\.google\.com\/macros/, async (route) => {
-    const b = JSON.parse(route.request().postData() || "{}");
+    const b = JSON.parse(route.request().postData() || "{}") as Call;
     if (b.action === "prayerLog") await gate2;
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: b.action === "prayerLog" ? { days: { "2026-11-07": ["fajr", "dhuhr"] } } : [] }) });
+    return reply(route, b, b.action === "prayerLog" ? { days: { "2026-11-07": ["fajr", "dhuhr"] } } : []);
   });
   await page.reload();
   await expect(today.getByRole("button", { name: /ألغِ الظهر/ })).toHaveAttribute("aria-pressed", "true");
