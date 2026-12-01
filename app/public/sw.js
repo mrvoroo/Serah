@@ -139,7 +139,7 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
     const n = textFor(it, texts);
     return self.registration.showNotification(n.title, {
       // علامة ثابتة لكل موعد: لو نفس الموعد وصل مرتين، التاني يحل محل الأول بدل ما يتكرر
-      body: n.body, dir: "rtl", lang: "ar", tag: it.ts ? it.kind + ":" + it.ts : it.title ? "t:" + it.title : it.kind + ":" + i + ":" + Date.now(),
+      body: n.body, dir: "rtl", lang: "ar", tag: it.ts ? it.kind + ":" + it.ts : it.title ? "t:" + it.title + ":" + (it.body || "") : it.kind + ":" + i + ":" + Date.now(),
       icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + n.url, at: Date.now() }
     });
   }));
