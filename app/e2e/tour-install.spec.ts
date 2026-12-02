@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+// الاختبار ده عايز الرحلة شغالة (في الاختبارات الآلية بتبقى مقفولة إلا بالعلامة دي)
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("serah_tour_e2e", "1")); });
 
 // كشف طريقة تثبيت المنصة حسب الجهاز والمتصفح (رحلة التعلّم)
 const UA = {

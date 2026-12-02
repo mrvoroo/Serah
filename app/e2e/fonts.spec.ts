@@ -43,16 +43,14 @@ test("اسم المنصة بخط الرقعة، والإنجليزي بخط Cinz
   expect(await page.getByText("MUNTAHA").evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/cinzel/i);
 });
 
-test("القائمة الجانبية للمطوّر تسكرول وحدها والإعدادات وبطاقة الحساب يمكن الوصول لهما على شاشة قصيرة", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) < 1024, "القائمة الجانبية للكمبيوتر فقط");
+test("قايمة «حسابي» للمطوّر: لوحة المطوّر والإعدادات والخروج ظاهرين على شاشة قصيرة", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await page.route(/script\.google\.com\/macros/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: [] }) }));
   await page.addInitScript(() => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify({ user_id: "SA", name: "م.احمد", role: "superadmin", class_id: "", avatar: "" })); });
   await page.goto("/Serah/teacher/suggestions/");
-  const side = page.getByTestId("side-nav-scroll");
-  const [sh, ch] = await side.evaluate((e) => [e.scrollHeight, e.clientHeight]);
-  expect(sh).toBeGreaterThan(ch);
-  await side.getByRole("link", { name: "الإعدادات" }).scrollIntoViewIfNeeded();
-  await expect(side.getByRole("link", { name: "الإعدادات" })).toBeInViewport();
-  await expect(page.getByRole("complementary").getByRole("button", { name: "خروج" })).toBeInViewport();
+  await page.getByRole("button", { name: "حسابي والإعدادات" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: "لوحة المطوّر" })).toBeInViewport();
+  await expect(menu.getByRole("link", { name: "الإعدادات" })).toBeInViewport();
+  await expect(menu.getByRole("button", { name: "تسجيل الخروج" })).toBeInViewport();
 });

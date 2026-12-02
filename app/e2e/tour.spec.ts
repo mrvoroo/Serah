@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { backend, TEACHER } from "./tour-helpers";
+// رحلة التعلّم متوقفة بطلب المالك (2026-12-03) لحد ما تتعاد مع التحديث الجديد، واختباراتها هتتحدّث معاها
+test.skip(true, "رحلة التعلّم متوقفة لحد ما تتعاد");
 
 // رحلة التعلّم: المشغّل (ترحيب، تظليل، تنقل، تخطّي، حفظ) ثم مراحل كل دور
 const TEST_STAGES = [
@@ -81,17 +83,19 @@ test.describe("مشغّل رحلة التعلّم", () => {
     await load(page);
     await startStage(page, "x-two");
     await expect(page.getByTestId("tour-hole")).toBeVisible();
+    // الطلاب جوه قسم «الأطفال»: الرحلة بتشاور على القسم الأول وبعدين على مربع الطلاب
+    await page.locator('[data-tour="nav-section:kids"]:visible').click();
     await page.locator('[data-tour="nav:/teacher/students/"]:visible').click();
     await expect(page.getByTestId("tour-text")).toHaveText("تمام");
   });
 
-  test("go على الموبايل يشاور على زرار القائمة الأول", async ({ page }) => {
+  test("go على الموبايل يشاور على زرار القسم الأول (الشريط اللي تحت)", async ({ page }) => {
     await backend(page, TEACHER, { progress: { done: ["x-one"], skipped: [], current: "x-two", hidden: false, welcomed: true } });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/Serah/teacher/");
     await load(page);
     await startStage(page, "x-two");
-    const menu = await page.locator('[data-tour="menu"]').boundingBox();
+    const menu = await page.locator('[data-tour="nav-section:kids"]:visible').boundingBox();
     await expect.poll(async () => { const h = await page.getByTestId("tour-hole").boundingBox(); return !!h && !!menu && Math.abs(h.x + 8 - menu.x) < 3; }).toBe(true);
   });
 
@@ -102,7 +106,7 @@ test.describe("مشغّل رحلة التعلّم", () => {
     await page.waitForFunction(() => !!(window as unknown as { __sandbox?: unknown }).__sandbox);
     await page.evaluate(() => (window as unknown as { __sandbox: { startSandbox: (a: string, b: string[]) => void } }).__sandbox.startSandbox("t-students", ["/teacher/students/"]));
     await expect(page.getByTestId("sandbox-banner")).toBeVisible();
-    await page.locator('[data-tour="nav:/teacher/lectures/"]:visible').click();
+    await page.locator('[data-tour="nav-section:lessons"]:visible').click();
     await expect(page.getByText("خلّصي التجربة الأول")).toBeVisible();
     await expect(page).toHaveURL(/\/teacher\/students\/$/);
   });
