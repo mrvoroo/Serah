@@ -50,7 +50,7 @@ test.describe("SEO", () => {
     });
   }
 
-  for (const path of ["/kid/", "/kid/quran/", "/teacher/", "/parent/", "/admin/"]) {
+  for (const path of ["/kid/", "/kid/quran/", "/teacher/", "/parent/", "/admin/", "/upload/"]) {
     test(`صفحة حساب ${path}: noindex, nofollow`, async ({ page }) => {
       await page.goto(B + path);
       const robots = await page.locator('meta[name="robots"]').getAttribute("content");
@@ -65,7 +65,7 @@ test.describe("SEO", () => {
     expect(home.map((n) => n["@type"])).toEqual(expect.arrayContaining(["EducationalOrganization", "WebSite"]));
     expect(home.find((n) => n["@type"] === "EducationalOrganization").url).toBe("https://imuntaha.com/");
     // نص التعريف ظاهر للقارئ (وليس داخل JSON فقط)
-    await expect(page.getByRole("heading", { name: "ما هي منصة المُنْتَهَى؟" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "تعريف بالمنصة" })).toBeVisible();
 
     await page.goto(B + "/about/");
     const faq = (await ld(page)).find((d) => d["@type"] === "FAQPage");
@@ -79,7 +79,7 @@ test.describe("SEO", () => {
 
   test("robots.txt وsitemap.xml وllms.txt", async ({ request }) => {
     const robots = await (await request.get(B + "/robots.txt")).text();
-    for (const d of ["/kid/", "/teacher/", "/parent/", "/admin/"]) expect(robots).toContain(`Disallow: ${d}`);
+    for (const d of ["/kid/", "/teacher/", "/parent/", "/admin/", "/upload/"]) expect(robots).toContain(`Disallow: ${d}`);
     expect(robots).toContain("Allow: /teacher/login/");
     expect(robots).toContain("Sitemap: https://imuntaha.com/sitemap.xml");
 

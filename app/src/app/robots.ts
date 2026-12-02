@@ -11,7 +11,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: ["/", "/teacher/login/", "/parent/login/"],
-      disallow: ["/kid/", "/teacher/", "/parent/", "/admin/", "/upload.html"],
+      disallow: ["/kid/", "/teacher/", "/parent/", "/admin/", "/upload/", "/upload.html"],
     },
     sitemap: SITE + "/sitemap.xml",
     host: SITE,

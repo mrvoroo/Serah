@@ -15,7 +15,7 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(HOME_LD) }} />
       <Welcome />
       <section aria-labelledby="what-is" className="relative mx-auto w-full max-w-2xl px-4 pb-16 text-center">
-        <h2 id="what-is" className="font-heading text-2xl font-extrabold">ما هي منصة المُنْتَهَى؟</h2>
+        <h2 id="what-is" className="font-heading text-2xl font-extrabold">تعريف بالمنصة</h2>
         <p className="mt-3 leading-8 text-muted-foreground">{SITE_DESC}</p>
         <ul className="mt-5 grid gap-3 text-start sm:grid-cols-2">
           {FEATURES.map((f) => (
@@ -26,7 +26,7 @@ export default function Home() {
           ))}
         </ul>
         <p className="mt-5 text-sm text-muted-foreground">
-          <Link href="/about/" className="font-bold underline underline-offset-4 hover:text-foreground">من نحن والأسئلة الشائعة</Link>
+          <Link href="/about/" className="font-bold underline underline-offset-4 hover:text-foreground">الأسئلة الشائعة</Link>
           {" · "}
           <Link href="/privacy/" className="font-bold underline underline-offset-4 hover:text-foreground">الخصوصية وحماية بيانات الأطفال</Link>
         </p>
