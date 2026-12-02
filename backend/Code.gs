@@ -3936,7 +3936,9 @@ function recAuth_(action, p) {
   let diff = got.length ^ sig.length;
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ got.charCodeAt(i % Math.max(1, got.length));
   if (diff) throw new Error('غير مصرح');
-  rate_('rec:' + action, 1200, 3600); // المسجّل بيسأل كل ٦ ثواني وقت المحاضرة (عشان الإيقاف المؤقت يتنفذ بسرعة)
+  // عدّاد لكل ساعة (rate_ بيجدد مدة العدّاد مع كل طلب، والمسجّل بيسأل طول الوقت، فمن غير الساعة في المفتاح العدّاد ما بيتصفرش أبدًا ويتقفل)
+  // المسجّل بيسأل كل ٦ ثواني وقت المحاضرة (عشان الإيقاف المؤقت يتنفذ بسرعة) = ٦٠٠ في الساعة بالكتير
+  rate_('rec:' + action + ':' + Math.floor(Date.now() / 3600000), 1200, 3600);
 }
 function recLive_(p) {
   const s = rows_('LiveSessions').find(x => x.live_id === String(p.live_id || ''));
