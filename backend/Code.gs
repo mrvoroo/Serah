@@ -2347,7 +2347,8 @@ function jitsiJwt_(room, me, who) {
   const secret = prop_('JITSI_SECRET');
   if (!secret || String(secret).length < 32 || !liveCfg_()) throw new Error('سيرفر المحاضرات لم يُجهَّز بعد');
   const now = Math.floor(Date.now() / 1000), mod = !who && me.role !== 'student', u = who ? { name: who.name } : rows_('Users').find(x => x.user_id === me.user_id) || { name: '', role: me.role };
-  const b64 = (o) => Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, '');
+  // UTF-8 صراحةً: بدونها Apps Script يحوّل الحروف العربية لـ «?» فتظهر الأسماء في المحاضرة «؟؟؟»
+  const b64 = (o) => Utilities.base64EncodeWebSafe(JSON.stringify(o), Utilities.Charset.UTF_8).replace(/=+$/, '');
   const body = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({
     aud: 'jitsi', iss: prop_('JITSI_APP') || 'muntaha', sub: liveCfg_(), room, nbf: now - 60, exp: now + (mod || who ? LIVE_MAX_SEC : 1800), // الطفل: توكن ٣٠ دقيقة (يُفحص عند الدخول فقط) حتى لا يُستعمل بعد انتهاء المحاضرة
    

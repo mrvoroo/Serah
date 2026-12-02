@@ -8,13 +8,14 @@ const ADMIN = { user_id: "T1", name: "المعلمة", role: "admin", class_id: 
 const KID = { user_id: "S1", name: "يوسف", role: "student", class_id: "C1", avatar: "🌟", gender: "m" };
 const ROOM = { live_id: "V1", domain: "live.example.com", room: "muntahaabc", jwt: "h.b.s", title: "قصة يوسف", started_at: "2026-11-07T07:00:00Z" };
 
-async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean; serverRec?: boolean } = {}) {
+async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean; serverRec?: boolean; slowEnd?: boolean } = {}) {
   const calls: Call[] = [];
   let live = !!opts.live, ended = false;
   await page.clock.setFixedTime(new Date("2026-11-07T10:00:00+03:00")); // السبت
   await page.route(/script\.google\.com\/macros/, async (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
+    if (b.action === "liveEnd" && opts.slowEnd) await new Promise((res) => setTimeout(res, 1500));
     const state = { ready: true, serverRec: !!opts.serverRec, recOn: !!opts.serverRec && live && calls.filter((c) => c.action === "liveState").length > 2, domain: "live.example.com", live: live ? { ...ROOM, status: "live", ended_at: "", lecture_id: "", teacher: "أ. المعلمة" } : null,
       slots: [{ slot_id: "W1", title: "قصص الأنبياء", week_min: 3720, minutes: 60 }], recent: [...(ended ? [{ ...ROOM, status: "ended", ended_at: "x", lecture_id: "L10", teacher: "", present: 1, partial: 0 }] : []), { ...ROOM, live_id: "V0", title: "قصة نوح", status: "ended", ended_at: "x", lecture_id: "L9", teacher: "", present: 3, partial: 1 }] };
     const data = b.action === "liveState" ? state
@@ -33,7 +34,7 @@ async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBea
   // مكتبة Jitsi وهمية: تحفظ الإعدادات وتعلن الدخول فورًا
   await page.route("https://live.example.com/external_api.js", (route) => route.fulfill({ contentType: "text/javascript", body: `
     window.JitsiMeetExternalAPI = function (domain, o) { window.__jitsi = { domain, o }; const l = {}; this.addListener = (e, f) => { l[e] = f; if (e === 'videoConferenceJoined') setTimeout(f, 50); };
-      this.dispose = () => { window.__jitsiDisposed = true; }; this.executeCommand = () => {}; o.parentNode.textContent = 'ROOM'; };` }));
+      this.dispose = () => { window.__jitsiDisposed = true; }; this.executeCommand = (c) => { if (c === 'endConference' && l.readyToClose) setTimeout(l.readyToClose, 20); }; o.parentNode.textContent = 'ROOM'; };` }));
   // رفع درايف وهمي: الأجزاء ترجع 308 والأخير يرجع المعرّف
   await page.route("https://upload.test/**", (route) => {
     const r = route.request().headers()["content-range"] || "";
@@ -41,6 +42,10 @@ async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBea
   });
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, user);
   return calls;
+}
+// ملء الشاشة الحقيقي بيمنع تدوير الشاشة في الاختبار: نسجل الطلب بس، ونختبر الغطاء اللي بيملا الشاشة (زي الآيفون)
+async function fakeFullscreen(page: Page) {
+  await page.addInitScript(() => { Element.prototype.requestFullscreen = function () { (window as unknown as { __fsReq?: number }).__fsReq = 1; return Promise.resolve(); }; });
 }
 // مايك وهمي (نغمة) حتى يعمل التسجيل في المتصفح الآلي
 async function fakeMic(page: Page) {
@@ -132,4 +137,67 @@ test("الطفل بدون محاضرة: يظهر الموعد الجاي ورا�
   await page.goto("/Serah/kid/live/");
   await expect(page.getByText(/المحاضرة الجاية: الثلاثاء/)).toBeVisible();
   await expect(page.getByRole("link", { name: /المحاضرات المسجلة/ })).toBeVisible();
+});
+
+test("المعلمة: تكبير الشاشة يملا الشاشة بالطول والعرض من غير ما الغرفة تعيد الاتصال، و«خروج» يطلعها من غير ما ينهي", async ({ page }) => {
+  const calls = await mock(page, ADMIN, { serverRec: true });
+  await fakeFullscreen(page);
+  await page.goto("/Serah/teacher/live/");
+  await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+  const stage = page.getByTestId("live-stage");
+  await page.getByRole("button", { name: "تكبير الشاشة" }).click();
+  await expect(stage).toHaveAttribute("data-full", "1");
+  const fills = async () => {
+    const v = page.viewportSize()!; const b = (await stage.boundingBox())!; const room = (await page.getByTestId("jitsi-box").boundingBox())!;
+    expect(Math.abs(b.width - v.width)).toBeLessThan(2); expect(Math.abs(b.height - v.height)).toBeLessThan(2);
+    expect(room.height).toBeGreaterThan(v.height * 0.6); // الغرفة واخدة الشاشة تقريبًا كلها تحت الشريط
+  };
+  await fills();
+  const v = page.viewportSize()!;
+  await page.setViewportSize({ width: v.height, height: v.width }); // الوضع العرضي
+  await fills();
+  await page.setViewportSize(v);
+  await page.getByRole("button", { name: "تصغير الشاشة" }).click();
+  await expect(stage).not.toHaveAttribute("data-full", "1");
+  expect(await page.evaluate(() => (window as unknown as { __jitsiDisposed?: boolean }).__jitsiDisposed)).toBeFalsy();
+  await page.getByRole("button", { name: "خروج من المحاضرة" }).click();
+  await expect(page.getByRole("button", { name: "العودة للمحاضرة" })).toBeVisible();
+  expect(calls.some((c) => c.action === "liveEnd")).toBe(false);
+  await page.getByRole("button", { name: "العودة للمحاضرة" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+});
+
+test("المعلمة: «إنهاء» من الشاشة المكبرة بيلف لحد ما يخلص، والنافذة تتقفل وما ترجعش تاني", async ({ page }) => {
+  await mock(page, ADMIN, { serverRec: true, slowEnd: true });
+  await page.goto("/Serah/teacher/live/");
+  await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+  await page.getByRole("button", { name: "تكبير الشاشة" }).click();
+  await page.getByRole("button", { name: "إنهاء المحاضرة" }).click();
+  await page.getByRole("button", { name: "نعم، إنهاء" }).click();
+  await expect(page.getByRole("button", { name: /جارٍ الإنهاء/ })).toBeVisible();
+  await expect(page.getByText("تمت المحاضرة بحمد الله")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+test("الطفل: تكبير الشاشة على الموبايل بالعرض والطول، وزر الخروج", async ({ page }) => {
+  await mock(page, KID, { live: true });
+  await fakeFullscreen(page);
+  await page.goto("/Serah/kid/live/");
+  await page.getByRole("button", { name: "ادخل المحاضرة" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+  const stage = page.getByTestId("live-stage");
+  await page.getByRole("button", { name: "تكبير الشاشة" }).click();
+  for (const flip of [false, true]) {
+    const v = page.viewportSize()!;
+    if (flip) await page.setViewportSize({ width: v.height, height: v.width });
+    const now = page.viewportSize()!, b = (await stage.boundingBox())!;
+    expect(Math.abs(b.width - now.width)).toBeLessThan(2); expect(Math.abs(b.height - now.height)).toBeLessThan(2);
+    await expect(page.getByRole("button", { name: "خروج من المحاضرة" })).toBeInViewport();
+  }
+  await page.getByRole("button", { name: "خروج من المحاضرة" }).click();
+  await expect(page.getByRole("button", { name: "ادخل المحاضرة" })).toBeVisible();
 });
