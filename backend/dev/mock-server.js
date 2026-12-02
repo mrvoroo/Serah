@@ -53,6 +53,8 @@ function boot() {
         const part = f.bytes.slice(Number(a), Math.min(Number(b) + 1, f.bytes.length));
         return { getResponseCode: () => 206, getHeaders: () => ({ 'Content-Type': f.mime, 'Content-Range': 'bytes ' + a + '-' + (Number(a) + part.length - 1) + '/' + f.bytes.length }), getContent: () => part };
       }
+      // بداية رفع لدرايف: الرفع يروح للخادم التجريبي نفسه (الملف في الذاكرة بس)
+      if (/googleapis\.com\/upload\/drive/.test(String(url))) return { getResponseCode: () => 200, getHeaders: () => ({ Location: 'http://127.0.0.1:' + PORT + '/drive-upload/up' + (++fileN) }), getContentText: () => '' };
       return { getResponseCode: () => 500, getHeaders: () => ({}), getContentText: () => '{"ok":false}' };
     } },
     DriveApp: { getFileById: (id) => ({ setSharing() {}, setTrashed() { delete files[id]; }, getMimeType: () => (files[id] ? files[id].mime : 'image/png'), getParents: () => { let i = 0; return { hasNext: () => i < 1, next: () => (i++, { getId: () => (files[id] ? 'fa' : 'fi') }) }; } }),
@@ -60,11 +62,17 @@ function boot() {
     Logger: { log() {} }, console: { error() {}, log() {} }
   };
   const g = new Function(...Object.keys(env), code + '\nreturn { handle_, append_, rows_, hashPin_, ensureSheet_, normName_, SCHEMA };')(...Object.values(env));
-  return { g, props };
+  return { g, props, files };
 }
 
 // ===== البيانات التجريبية =====
-const { g } = boot();
+const { g, props: mockProps, files: mockFiles } = boot();
+// سيرفر المحاضرات الحقيقي للتجربة المحلية (اختياري): backend/dev/jitsi.local.json = { "domain": "...", "secret": "..." }
+// الملف مستبعد من git — السر ما يتحطش في الكود أبدًا
+try {
+  const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'jitsi.local.json'), 'utf8'));
+  if (j.domain && j.secret) { mockProps.JITSI_DOMAIN = j.domain; mockProps.JITSI_SECRET = j.secret; if (j.rec) mockProps.REC_SERVER = '1'; console.log('live server:', j.domain, j.rec ? '(server recording)' : ''); }
+} catch (e) { /* بدون سيرفر محاضرات */ }
 Object.keys(g.SCHEMA).forEach(g.ensureSheet_);
 const now = new Date().toISOString();
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); };
@@ -149,6 +157,16 @@ fs.writeFileSync(path.join(__dirname, 'DEMO-ACCOUNTS.md'), md);
 http.createServer((req, res) => {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  if (req.method === 'PUT' && req.url.startsWith('/drive-upload/')) {
+    const id = req.url.split('/').pop().replace(/[^A-Za-z0-9_-]/g, ''), parts = [];
+    req.on('data', (c) => parts.push(c));
+    req.on('end', () => { mockFiles[id] = { bytes: Buffer.concat(parts), mime: req.headers['content-type'] || 'audio/mp4' }; console.log('upload', id, mockFiles[id].bytes.length, 'bytes'); res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); res.end(JSON.stringify({ id })); });
+    return;
+  }
+  if (req.method === 'GET' && req.url.startsWith('/drive-file/')) { // للتجربة: تنزيل ملف اترفع
+    const f = mockFiles[req.url.split('/').pop()]; if (!f) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': f.mime }); return res.end(f.bytes);
+  }
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {

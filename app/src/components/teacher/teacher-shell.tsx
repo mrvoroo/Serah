@@ -85,6 +85,7 @@ function NavList({ onNavigate, id, role }: { onNavigate?: () => void; id: string
 export function TeacherShell({ children, roles = ["teacher", "admin", "superadmin"] }: { children: ReactNode; roles?: Role[] }) {
   const user = useRequireRole(roles);
   const tour = useTour();
+  const here = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const role = user?.role;
@@ -122,7 +123,8 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
         </header>
         <main className="mx-auto max-w-6xl p-4 lg:p-6">{user ? children : null}</main>
         {/* أثناء رحلة التعلّم ما نزحمش الشاشة بسحابة «من هدي النبي ﷺ» */}
-        {user && user.role !== "superadmin" && !tour?.active && <EncouragementCloud />}
+        {/* الحديث ما يظهرش فوق غرفة المحاضرة المباشرة */}
+        {user && user.role !== "superadmin" && !tour?.active && !here?.includes("/teacher/live") && <EncouragementCloud />}
       </div>
     </div>
   );

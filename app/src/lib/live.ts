@@ -4,7 +4,8 @@ import { api } from "@/lib/api";
 // المحاضرات المباشرة (المرحلة 9): أنواع البيانات، والمواعيد الأسبوعية، وتسجيل صوت المعلمة مع الرفع أثناء المحاضرة
 export type LiveInfo = { live_id: string; title: string; status: "live" | "ended"; started_at: string; ended_at: string; lecture_id: string; teacher: string; present?: number; partial?: number };
 export type LiveSlot = { slot_id: string; title: string; week_min: number; minutes: number; tz?: string };
-export type LiveState = { ready: boolean; domain: string; live: LiveInfo | null; slots: LiveSlot[]; recent?: LiveInfo[]; mine?: number };
+// serverRec: التسجيل بيتعمل من سيرفر المحاضرات (مش من جهاز المعلمة)، و recOn: المسجّل شغال دلوقتي في المحاضرة الجارية
+export type LiveState = { ready: boolean; domain: string; live: LiveInfo | null; slots: LiveSlot[]; recent?: LiveInfo[]; mine?: number; serverRec?: boolean; recOn?: boolean };
 export type LiveRoom = { live_id: string; domain: string; room: string; jwt: string; title: string; started_at: string; fresh?: boolean; mine?: boolean };
 export type AttendStatus = "present" | "partial" | "absent" | "here";
 export type LiveAttendRow = { user_id: string; name: string; avatar: string; seconds: number; status: AttendStatus; override: boolean };

@@ -52,7 +52,7 @@ export default function KidLive() {
             <button type="button" onClick={leave} aria-label="خروج من المحاضرة" className="rounded-xl px-3 py-2 text-sm font-bold text-destructive hover:bg-destructive/10">خروج</button>
           </div>
           <p className="rounded-2xl bg-secondary/60 p-3 text-sm leading-7">🤫 المايك مقفول. لو عندك سؤال {g("اضغط", "اضغطي")} ✋ «رفع اليد»، ولما المعلمة تسمح لك تقدر تفتح المايك وتتكلم.</p>
-          <JitsiRoom room={room} teacher={false} onJoined={onJoined} onLeft={() => { leave(); setEnded(true); }} />
+          <JitsiRoom room={room} teacher={false} className="h-[calc(100svh-25rem)] min-h-[340px] sm:h-[70dvh] sm:min-h-[420px]" onJoined={onJoined} onLeft={() => { leave(); setEnded(true); }} />
         </section>
       ) : data?.live ? (
         <section className="relative overflow-hidden rounded-[32px] bg-hero p-6 text-center text-white shadow-soft">

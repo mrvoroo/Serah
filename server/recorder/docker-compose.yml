@@ -1,0 +1,9 @@
+services:
+  recorder:
+    build: .
+    network_mode: host   # الوصول لسيرفر المحاضرات على نفس الجهاز من غير NAT
+    restart: unless-stopped
+    mem_limit: 1g
+    volumes:
+      - ./data:/data
+      - ./recorder.json:/config/recorder.json:ro
