@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Loader2 } from "lucide-react";
 import { api, fmtDate, fmtDur, session, type Lecture } from "@/lib/api";
 import { AudioPlayer } from "@/components/audio-player";
 import { invalidate, useApi } from "@/hooks/use-api";
@@ -88,7 +88,7 @@ export default function TeacherLectures() {
       <Dialog open={!!delFor} onOpenChange={(o) => !o && setDelFor(null)}>
         <DialogContent className="rounded-[28px] sm:max-w-sm">
           <DialogHeader><DialogTitle>حذف «{delFor?.title}»؟</DialogTitle><DialogDescription>تختفي المحاضرة وصورها من المنصة (الملفات تبقى على درايف)</DialogDescription></DialogHeader>
-          <DialogFooter><Button variant="destructive" size="lg2" disabled={!!pending} onClick={del}>حذف</Button></DialogFooter>
+          <DialogFooter><Button variant="destructive" size="lg2" disabled={!!pending} onClick={del}>{pending && pending === delFor?.lecture_id ? <><Loader2 className="animate-spin" /> جارٍ الحذف…</> : "نعم، احذفي"}</Button><Button variant="secondary" size="lg2" disabled={!!pending} onClick={() => setDelFor(null)}>رجوع</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -5,7 +5,9 @@ import { test, expect, type Page } from "@playwright/test";
 const ok = (data: unknown) => ({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
 const DASH = { kids: 0, lectures: 0, published: 0, drafts: 0, attendanceRate: 0, totalPoints: 0, perLecture: [], days: [], top: [], recent: [], newSuggestions: 0 };
 async function as(page: Page, user: object) {
-  await page.route(/script\.google\.com\/macros/, (r) => r.fulfill(ok(JSON.parse(r.request().postData() || "{}").action === "dashboard" ? DASH : [])));
+  // رحلة التعلّم خلصت ترحيبها: نافذة الترحيب (بتظهر في وضع التطوير) بتغطي الصفحة
+  const TOUR = { progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } };
+  await page.route(/script\.google\.com\/macros/, (r) => { const a = JSON.parse(r.request().postData() || "{}").action; return r.fulfill(ok(a === "dashboard" ? DASH : a === "tourGet" ? TOUR : [])); });
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, user);
 }
 const KID = { user_id: "S1", name: "يوسف", role: "student", class_id: "C1", avatar: "🌟" };

@@ -8,23 +8,30 @@ const ADMIN = { user_id: "T1", name: "المعلمة", role: "admin", class_id: 
 const KID = { user_id: "S1", name: "يوسف", role: "student", class_id: "C1", avatar: "🌟", gender: "m" };
 const ROOM = { live_id: "V1", domain: "live.example.com", room: "muntahaabc", jwt: "h.b.s", title: "قصة يوسف", started_at: "2026-11-07T07:00:00Z" };
 
-async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean; serverRec?: boolean; slowEnd?: boolean } = {}) {
+async function mock(page: Page, user: object, opts: { live?: boolean; endedOnBeat?: boolean; serverRec?: boolean; slowEnd?: boolean; slotSoon?: boolean; kidHere?: boolean } = {}) {
   const calls: Call[] = [];
-  let live = !!opts.live, ended = false;
+  let live = !!opts.live, ended = false, rec = "on";
+  const CLASSES: Record<string, string> = { C1: "فصل البراعم", C2: "فصل الزهور" };
   await page.clock.setFixedTime(new Date("2026-11-07T10:00:00+03:00")); // السبت
   await page.route(/script\.google\.com\/macros/, async (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
     if (b.action === "liveEnd" && opts.slowEnd) await new Promise((res) => setTimeout(res, 1500));
-    const state = { ready: true, serverRec: !!opts.serverRec, recOn: !!opts.serverRec && live && calls.filter((c) => c.action === "liveState").length > 2, domain: "live.example.com", live: live ? { ...ROOM, status: "live", ended_at: "", lecture_id: "", teacher: "أ. المعلمة" } : null,
-      slots: [{ slot_id: "W1", title: "قصص الأنبياء", week_min: 3720, minutes: 60 }], recent: [...(ended ? [{ ...ROOM, status: "ended", ended_at: "x", lecture_id: "L10", teacher: "", present: 1, partial: 0 }] : []), { ...ROOM, live_id: "V0", title: "قصة نوح", status: "ended", ended_at: "x", lecture_id: "L9", teacher: "", present: 3, partial: 1 }] };
+    const state = { ready: true, serverRec: !!opts.serverRec, recOn: !!opts.serverRec && live && calls.filter((c) => c.action === "liveState").length > 2, domain: "live.example.com", live: live ? { ...ROOM, status: "live", ended_at: "", lecture_id: "", teacher: "أ. المعلمة", rec_state: rec } : null,
+      class_id: String(b.class_id || "C1"), class_name: CLASSES[String(b.class_id || "C1")],
+      slots: [{ slot_id: "W1", title: "قصص الأنبياء", week_min: opts.slotSoon ? 6 * 1440 + 11 * 60 : 3720, minutes: 60 }], recent: [...(ended ? [{ ...ROOM, status: "ended", ended_at: "x", lecture_id: "L10", teacher: "", present: 1, partial: 0 }] : []), { ...ROOM, live_id: "V0", title: "قصة نوح", status: "ended", ended_at: "x", lecture_id: "L9", teacher: "", present: 3, partial: 1 }] };
     const data = b.action === "liveState" ? state
-      : b.action === "liveStart" ? (live = true, { ...ROOM, fresh: true, mine: true })
+      : b.action === "liveStart" ? (live = true, rec = b.rec === false ? "none" : "on", { ...ROOM, title: String(b.title || ROOM.title), fresh: true, mine: true, rec_state: rec })
+      : b.action === "liveRec" ? (rec = ({ start: "on", pause: "paused", resume: "on", stop: "done" } as Record<string, string>)[String(b.op)], { rec_state: rec })
+      : b.action === "liveNudge" ? { sent: true }
+      : b.action === "liveSlotDelete" ? true
+      : b.action === "classes" ? Object.entries(CLASSES).map(([class_id, name]) => ({ class_id, name, join_code: "X", teacher_id: "", teacher: "", teachers: [], kids: 2, lectures: 0, published: 0 }))
+      : b.action === "dashboard" ? { kids: 2, lectures: 1, published: 1, drafts: 0, attendanceRate: 0, totalPoints: 0, perLecture: [], days: [], top: [], recent: [], newSuggestions: 0 }
       : b.action === "liveJoin" ? { ...ROOM, mine: false }
       : b.action === "liveEnd" ? (live = false, ended = true, { ended: true, lecture_id: b.audio_file_id ? "L10" : undefined })
       : b.action === "liveAttach" ? { lecture_id: "L10" }
       : b.action === "liveBeat" ? (opts.endedOnBeat ? (live = false, { ended: true }) : { seconds: 0 })
-      : b.action === "liveAttendance" ? [{ user_id: "S1", name: "يوسف", avatar: "🌟", seconds: 1500, status: "present", override: false }, { user_id: "S2", name: "مريم", avatar: "🌙", seconds: 0, status: "absent", override: false }]
+      : b.action === "liveAttendance" ? [{ user_id: "S1", name: "يوسف", avatar: "🌟", seconds: 1500, status: opts.kidHere ? "here" : "present", override: false }, { user_id: "S2", name: "مريم", avatar: "🌙", seconds: 0, status: "absent", override: false }]
       : b.action === "startUpload" ? { uploadUrl: "https://upload.test/session" }
       : b.action === "me" ? { points: 0, attended: [], rank: 1, total: 2 }
       // الرحلة خلصت ترحيبها (نافذة الترحيب ما تغطيش الصفحة في الاختبار)
@@ -200,4 +207,70 @@ test("الطفل: تكبير الشاشة على الموبايل بالعرض �
   }
   await page.getByRole("button", { name: "خروج من المحاضرة" }).click();
   await expect(page.getByRole("button", { name: "ادخل المحاضرة" })).toBeVisible();
+});
+
+test("الأدمن تختار الفصل، واسم المحاضرة والفصل واضحين فوق، وأزرار التسجيل (ابدئي/إيقاف مؤقت/استكمال/إنهاء بتأكيد)", async ({ page }) => {
+  const calls = await mock(page, ADMIN, { serverRec: true });
+  await page.goto("/Serah/teacher/live/");
+  await page.getByLabel("اختيار الفصل").selectOption("C2");
+  await expect.poll(() => calls.filter((c) => c.action === "liveState").some((c) => c.class_id === "C2")).toBe(true);
+  await page.getByLabel("عنوان المحاضرة").fill("تجويد");
+  // نضغط على نص الاختيار (زي المستخدمة): على WebKit لينكس شريط التمرير بيزحزح الرسم 12px فالمربع الصغير (20px) يفشل فحص Playwright
+  await page.getByText("ابدئي التسجيل مع بداية المحاضرة").click();
+  await expect(page.getByLabel("ابدئي التسجيل مع بداية المحاضرة")).not.toBeChecked();
+  await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
+  expect(calls.find((c) => c.action === "liveStart")).toMatchObject({ class_id: "C2", title: "تجويد", rec: false });
+  await expect(page.getByTestId("live-title")).toHaveText("تجويد");
+  await expect(page.getByTestId("live-class")).toHaveText("فصل الزهور");
+  await expect(page.getByTestId("srv-rec")).toHaveText(/التسجيل مش شغال/);
+  await page.getByRole("button", { name: "ابدئي التسجيل", exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.action === "liveRec")).toMatchObject({ live_id: "V1", op: "start" });
+  await expect(page.getByTestId("srv-rec")).toHaveText(/التسجيل (هيبدأ|شغال)/);
+  await page.getByRole("button", { name: "إيقاف مؤقت" }).click();
+  await expect(page.getByTestId("srv-rec")).toHaveText(/متوقف مؤقتًا/);
+  await page.getByRole("button", { name: "استكمال التسجيل" }).first().click();
+  await expect(page.getByTestId("srv-rec")).toHaveText(/التسجيل (هيبدأ|شغال)/);
+  await page.getByRole("button", { name: "إنهاء التسجيل" }).click();
+  await expect(page.getByRole("dialog")).toContainText("المحاضرة نفسها هتكمل عادي");
+  await page.getByRole("button", { name: "نعم، إنهاء التسجيل" }).click();
+  await expect(page.getByTestId("srv-rec")).toHaveText(/التسجيل خلص/);
+  expect(calls.filter((c) => c.action === "liveRec").map((c) => c.op)).toEqual(["start", "pause", "resume", "stop"]);
+  await expect(page.getByRole("button", { name: "ابدئي التسجيل", exact: true })).toHaveCount(0);
+});
+
+test("قائمة أطفال الفصل وقت المحاضرة: زرار «نبّهيه» يبعت إشعار للطفل المتأخر", async ({ page }) => {
+  const calls = await mock(page, ADMIN, { serverRec: true, kidHere: true });
+  await page.goto("/Serah/teacher/live/");
+  await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
+  const kids = page.getByRole("list", { name: "أطفال الفصل في المحاضرة" });
+  await expect(kids.getByText("يوسف")).toBeVisible();
+  await expect(kids.getByText("موجود")).toBeVisible();
+  await kids.getByRole("button", { name: "نبّهي مريم يدخل المحاضرة" }).click();
+  await expect.poll(() => calls.find((c) => c.action === "liveNudge")).toMatchObject({ live_id: "V1", user_id: "S2" });
+  await expect(kids.getByRole("button", { name: "نبّهي مريم يدخل المحاضرة" })).toContainText("اتبعت");
+});
+
+test("حذف موعد محتاج تأكيد", async ({ page }) => {
+  const calls = await mock(page, ADMIN);
+  await page.goto("/Serah/teacher/live/");
+  await page.getByRole("button", { name: "حذف موعد قصص الأنبياء" }).click();
+  await expect(page.getByRole("dialog")).toContainText("حذف موعد «قصص الأنبياء»؟");
+  await page.getByRole("button", { name: "رجوع" }).click();
+  expect(calls.some((c) => c.action === "liveSlotDelete")).toBe(false);
+  await page.getByRole("button", { name: "حذف موعد قصص الأنبياء" }).click();
+  await page.getByRole("button", { name: "نعم، احذفي" }).click();
+  await expect.poll(() => calls.find((c) => c.action === "liveSlotDelete")).toMatchObject({ slot_id: "W1" });
+});
+
+test("الرئيسية: محاضرة مجدولة النهارده تظهر بوضوح، وضغطة واحدة تبدأها بعنوانها", async ({ page }) => {
+  const calls = await mock(page, ADMIN, { serverRec: true, slotSoon: true });
+  await page.goto("/Serah/teacher/");
+  const card = page.getByTestId("live-home-card");
+  await expect(card).toContainText("قصص الأنبياء");
+  await expect(card).toContainText("النهارده");
+  await expect(card).toContainText("فصل البراعم");
+  await card.getByRole("link", { name: "ابدئي المحاضرة الآن" }).click();
+  await expect(page.getByTestId("jitsi-box")).toHaveText("ROOM");
+  expect(calls.find((c) => c.action === "liveStart")).toMatchObject({ title: "قصص الأنبياء" });
+  await expect(page.getByTestId("live-title")).toHaveText("قصص الأنبياء");
 });
