@@ -1,7 +1,6 @@
 "use client";
 import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
-import { useTheme } from "next-themes";
 import { Bar, BarChart, Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { session, fmtDate, type Dashboard } from "@/lib/api";
 import { useApi } from "@/hooks/use-api";
@@ -9,21 +8,15 @@ import { Icon3D, type Icon3DName } from "@/components/icon3d";
 import { Murshida } from "@/components/murshida";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { NumberTicker } from "@/components/ui/number-ticker";
-import { MagicCard } from "@/components/ui/magic-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AnimatedCircularProgressBar } from "@/components/ui/animated-circular-progress-bar";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { KidAvatar } from "@/components/kid/kid-avatar";
 import { teacherTitle } from "@/lib/utils";
-import { LiveBanner, useLiveReady } from "@/components/live/live-banner";
+import { LiveBanner } from "@/components/live/live-banner";
+import { ArrowLeft, ChevronDown } from "lucide-react";
+import { SECTIONS } from "@/lib/teacher-sections";
 
-const QUICK: { href: string; label: string; icon: Icon3DName; hint: string }[] = [
-  { href: "/teacher/live/", label: "محاضرة مباشرة", icon: "mic", hint: "ابدئي بضغطة واحدة" },
-  { href: "/teacher/upload/", label: "رفع تسجيل", icon: "headphone", hint: "محاضرة جديدة" },
-  { href: "/teacher/lectures/", label: "مراجعة ونشر", icon: "check", hint: "المسودات" },
-  { href: "/teacher/students/", label: "إضافة طفل", icon: "cap", hint: "الطلاب" },
-  { href: "/teacher/suggestions/", label: "الاقتراحات", icon: "speech", hint: "صندوق الأفكار" },
-];
 
 const barCfg = { count: { label: "حضور", color: "var(--primary)" } } satisfies ChartConfig;
 const areaCfg = { count: { label: "استماع", color: "var(--primary)" } } satisfies ChartConfig;
@@ -39,9 +32,6 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 
 export default function TeacherHome() {
   const { data, loading, error, reload } = useApi<Dashboard>("dashboard");
-  const live = useLiveReady();
-  const { resolvedTheme } = useTheme();
-  const dark = resolvedTheme !== "light";
   const user = session.user();
 
   const stats: { label: string; value: number; icon: Icon3DName; suffix?: string }[] = [
@@ -59,33 +49,54 @@ export default function TeacherHome() {
           {/* بيانات لسه بتتحمل → ترحّب، مسودات تنتظر المراجعة → تتأمل، كله منشور → مسرورة */}
           <Murshida mood={!data ? "helping" : data.drafts ? "thinking" : "happy"} size={96} />
           <div className="min-w-0 flex-1">
-            <p className="text-white/80">السلام عليكم ورحمة الله وبركاته</p>
-            <h1 className="font-heading text-2xl font-extrabold lg:text-3xl">{user?.role === "superadmin" ? "مرحبًا بك" : "مرحبًا بكِ"}، {teacherTitle(user?.name, user?.role)}</h1>
-            <p className="mt-1 text-white/85">{data?.drafts ? `لديكِ ${data.drafts.toLocaleString("ar-EG")} محاضرة بانتظار مراجعتكِ الكريمة قبل النشر` : data && !data.lectures ? "لا توجد محاضرات بعد — أول تسجيل يُرفع من «رفع تسجيل» أو البوت" : data ? "الحمد لله، جميع المحاضرات منشورة" : ""}</p>
+            {/* الاسم دايمًا في سطر لوحده، ومسافات هادية بين السطور، وخط أصغر على الموبايل */}
+            <p className="text-xs leading-6 text-white/75 sm:text-sm">السلام عليكم ورحمة الله وبركاته</p>
+            <h1 className="mt-1.5 font-heading font-extrabold" aria-label={`${user?.role === "superadmin" ? "مرحبًا بك" : "مرحبًا بكِ"}، ${teacherTitle(user?.name, user?.role)}`}>
+              <span className="block text-base leading-7 text-white/90 sm:text-lg">{user?.role === "superadmin" ? "مرحبًا بك" : "مرحبًا بكِ"}</span>
+              <span className="block truncate text-xl leading-9 sm:text-2xl lg:text-3xl lg:leading-[2.75rem]">{teacherTitle(user?.name, user?.role)}</span>
+            </h1>
+            <p className="mt-2 text-xs leading-6 text-white/80 sm:text-sm">{data?.drafts ? `لديكِ ${data.drafts.toLocaleString("ar-EG")} محاضرة بانتظار مراجعتكِ الكريمة قبل النشر` : data && !data.lectures ? "لا توجد محاضرات بعد — أول تسجيل يُرفع من «رفع تسجيل» أو البوت" : data ? "الحمد لله، جميع المحاضرات منشورة" : ""}</p>
           </div>
         </div>
       </BlurFade>
 
       <LiveBanner teacher />
-      {/* الوصول السريع أولًا */}
-      <section aria-label="الوصول السريع" className={live ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" : "grid grid-cols-2 gap-3 lg:grid-cols-4"}>
-        {QUICK.filter((q) => live || q.href !== "/teacher/live/").map((q, i) => (
-          <BlurFade key={q.href} delay={0.05 + i * 0.04}>
-            <Link href={q.href} className="block h-full rounded-[24px] focus-visible:outline-2">
-              <MagicCard className="h-full rounded-[24px]" gradientColor={dark ? "#2A1D66" : "#E9E2FF"} gradientFrom="#8B6CFF" gradientTo="#FFC24D">
-                <div className="flex h-full flex-col items-center gap-2 p-4 text-center">
-                  <Icon3D name={q.icon} size={52} float delay={i * 0.25} />
-                  <span className="font-heading text-base font-extrabold">{q.label}</span>
-                  <span className="text-xs text-muted-foreground">{q.hint}</span>
-                </div>
-              </MagicCard>
-            </Link>
-          </BlurFade>
-        ))}
+      {/* الأقسام الثلاثة: كل كارت بيفتح شاشة فيها كل الوظائف */}
+      <section aria-label="الأقسام" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {SECTIONS.map((sec, i) => {
+          const badge = sec.id === "lessons" ? data?.drafts ?? 0 : sec.id === "kids" ? data?.newSuggestions ?? 0 : 0;
+          return (
+            <BlurFade key={sec.id} delay={0.05 + i * 0.05} className="h-full">
+              <Link href={sec.href} data-tour={`home-section:${sec.id}`} className={`relative flex h-full items-center gap-4 overflow-hidden rounded-[28px] bg-gradient-to-l ${sec.tone} p-5 text-white shadow-soft transition active:scale-[0.98] sm:flex-col sm:items-start sm:gap-3`}>
+                <Icon3D name={sec.icon} size={64} float delay={i * 0.3} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-heading text-xl font-extrabold lg:text-2xl">{sec.title}</span>
+                  <span className="mt-1 block text-sm leading-6 text-white/90">{sec.hint}</span>
+                </span>
+                <span className="absolute end-4 top-4 flex items-center gap-1 text-sm font-bold text-white/90">
+                  {badge > 0 && <span className="grid h-7 min-w-7 place-items-center rounded-full bg-white px-2 font-extrabold text-[#E5484D]" aria-label={`${badge} محتاجة منك`}>{badge.toLocaleString("ar-EG")}</span>}
+                  <ArrowLeft className="size-5" />
+                </span>
+              </Link>
+            </BlurFade>
+          );
+        })}
       </section>
+
+      {/* محتاج منك: أهم حاجة مستعجلة بس */}
+      {data && (data.drafts > 0 || data.newSuggestions > 0) && (
+        <section aria-label="محتاج منك" className="rounded-[24px] border bg-card p-4 shadow-soft">
+          <h2 className="mb-2 flex items-center gap-2 font-heading text-lg font-extrabold"><Icon3D name="bell" size={30} /> محتاج منك</h2>
+          <ul className="grid gap-2">
+            {data.drafts > 0 && <li><Link href="/teacher/lectures/" className="flex h-14 items-center gap-3 rounded-2xl bg-secondary/60 px-4 font-bold transition active:scale-[0.98]"><Icon3D name="headphone" size={28} /><span className="flex-1">{data.drafts.toLocaleString("ar-EG")} محاضرة مستنية مراجعتك قبل النشر</span><ArrowLeft className="size-5" /></Link></li>}
+            {data.newSuggestions > 0 && <li><Link href="/teacher/suggestions/" className="flex h-14 items-center gap-3 rounded-2xl bg-secondary/60 px-4 font-bold transition active:scale-[0.98]"><Icon3D name="bulb" size={28} /><span className="flex-1">{data.newSuggestions.toLocaleString("ar-EG")} اقتراح جديد من الأطفال</span><ArrowLeft className="size-5" /></Link></li>}
+          </ul>
+        </section>
+      )}
 
       {error && !data && <div className="rounded-[24px] border bg-card p-4 text-center">{error} <button onClick={reload} className="font-bold text-primary">إعادة المحاولة</button></div>}
 
+      <h2 className="mt-2 font-heading text-lg font-extrabold">إحصائيات فصلك</h2>
       <section aria-label="الإحصائيات" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s, i) => (
           <BlurFade key={s.label} delay={0.2 + i * 0.04}>
@@ -100,6 +111,9 @@ export default function TeacherHome() {
         ))}
       </section>
 
+      <details className="group rounded-[24px] [&_summary::-webkit-details-marker]:hidden">
+      <summary className="flex h-14 cursor-pointer list-none items-center justify-center gap-2 rounded-[24px] border bg-card font-bold shadow-soft">تفاصيل أكتر (الحضور والاستماع والأبطال) <ChevronDown className="size-5 transition group-open:rotate-180" /></summary>
+      <div className="mt-3 flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Panel title="نسبة الحضور" className="flex flex-col items-center">
           {loading && !data ? <Skeleton className="size-36 rounded-full" /> : (
@@ -179,6 +193,8 @@ export default function TeacherHome() {
           </ul>
         ) : <p className="text-center text-muted-foreground">لا يوجد نشاط بعد</p>}
       </Panel>
+      </div>
+      </details>
     </div>
   );
 }

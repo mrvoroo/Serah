@@ -122,10 +122,9 @@ test("عرض كـ معلمة: يفتح لوحة المعلمة، وزر الخر
   await page.getByRole("button", { name: /معلمة أدمن: المعلمة/ }).click();
   await expect(page).toHaveURL(/\/Serah\/teacher\/$/);
   await expect(page.getByText("أنت تشاهد كـ: المعلمة (معلمة أدمن)")).toBeVisible();
-  // زر الخروج في وضع المعاينة يرجع لحساب المطوّر (في الموبايل داخل القائمة الجانبية)
-  const menu = page.getByRole("button", { name: "فتح القائمة" });
-  if (await menu.isVisible()) { await menu.click(); await page.getByRole("dialog").getByRole("button", { name: /خروج/ }).click(); }
-  else await page.getByRole("complementary").getByRole("button", { name: "خروج" }).click();
+  // زر الخروج (في قايمة «حسابي») في وضع المعاينة يرجع لحساب المطوّر
+  await page.getByRole("button", { name: "حسابي والإعدادات" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "تسجيل الخروج" }).click();
   await expect(page).toHaveURL(/\/Serah\/admin\/users\/$/);
   expect(await page.evaluate(() => localStorage.getItem("serah_token"))).toBe("tok-SA");
 });

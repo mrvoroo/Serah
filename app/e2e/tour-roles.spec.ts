@@ -4,6 +4,8 @@ import teacher from "../src/content/tour/teacher.json";
 import admin from "../src/content/tour/admin.json";
 import parent from "../src/content/tour/parent.json";
 import kid from "../src/content/tour/kid.json";
+// رحلة التعلّم متوقفة بطلب المالك (2026-12-03) لحد ما تتعاد مع التحديث الجديد، واختباراتها هتتحدّث معاها
+test.skip(true, "رحلة التعلّم متوقفة لحد ما تتعاد");
 
 // مراحل رحلة التعلّم لكل دور: كل مرحلة تجربة تبدأ وتخلص بدون أي كتابة حقيقية وبدون أخطاء في الصفحة
 const SAFE = new Set(["config", "journey", "prophet", "ping", "quran", "pushConfig", "tourGet", "tourSave", "tourTg", "liveState", "notices", "me", "dashboard", "students", "classCode", "classes", "lectures", "suggestions", "prayerLog", "myAchievements", "parentKids", "parentKid", "kidReleases", "salahExtras", "salahVideos", "azkarRelease", "releases", "garden", "challenges", "quizzes", "assignments", "classTeachers", "recitations", "myRecitations", "staff", "certificates", "deeds", "parentDigest", "leaderboard", "journeyAdmin", "auditLog", "games", "gameProgress", "kidAzkar", "azkarReleases", "salahExtras", "quizResults", "assignmentStatus", "parentLinks", "kidAchievements"]);

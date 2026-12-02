@@ -24,6 +24,7 @@ export async function backend(page: Page, user: object, opts: { progress?: unkno
     if (b.action === "prayerLog") data = { days: {} };
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
   });
+  await page.addInitScript(() => localStorage.setItem("serah_tour_e2e", "1")); // الاختبار ده عايز الرحلة شغالة
   await page.addInitScript((u) => { if (!localStorage.getItem("serah_token")) { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); localStorage.setItem("serah_class", "C1"); } }, user);
   return { calls, state };
 }

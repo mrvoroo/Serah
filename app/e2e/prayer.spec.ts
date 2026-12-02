@@ -197,7 +197,8 @@ test("المعلمة: جدول الصلوات في قائمتها، تعلّم �
   await page.addInitScript(() => { localStorage.setItem("serah_user", JSON.stringify({ user_id: "T1", name: "فاطمة أحمد", role: "teacher", class_id: "C1", avatar: "" })); });
   await page.goto("/Serah/teacher/prayer/");
   await expect(page.getByRole("heading", { name: "جدول الصلوات" })).toBeVisible();
-  await expect(page.locator("a[href=\"/Serah/teacher/prayer/\"]").first()).toBeAttached(); // في القائمة (على الموبايل داخل زر القائمة)
+  // الصفحة جوه قسم «العبادات»: المسار فوق بيوضح ده
+  await expect(page.getByRole("navigation", { name: "أنتِ هنا" })).toContainText("العبادات والمحتوى");
   const today = page.getByRole("list", { name: "صلوات اليوم" });
   await today.getByRole("button", { name: /صلّيتِ الفجر/ }).click();
   expect(calls.find((c) => c.action === "markPrayer")).toMatchObject({ prayer: "fajr", done: true });

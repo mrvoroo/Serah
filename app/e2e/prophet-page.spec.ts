@@ -82,9 +82,9 @@ test("المعلمة تفتح رحلة الأنبياء وصفحة النبي ك
   const TEACHER = { user_id: "T2", name: "معلمة", role: "teacher", class_id: "C1", avatar: "" };
   await page.route(/script\.google\.com\/macros/, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data: [] }) }));
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, TEACHER);
-  await page.goto("/Serah/teacher/students/");
-  // في الموبايل القائمة داخل زر القائمة
-  if (isMobile) await page.getByRole("button", { name: /القائمة/ }).first().click();
+  // رحلة الأنبياء مربع في قسم «المحاضرات والدروس»، و«إدارة الرحلة» للأدمن بس
+  void isMobile;
+  await page.goto("/Serah/teacher/s/lessons/");
   const link = page.getByRole("link", { name: "رحلة الأنبياء" }).first();
   await expect(link).toHaveAttribute("href", "/Serah/kid/journey/");
   await expect(page.getByRole("link", { name: "إدارة الرحلة" })).toHaveCount(0);
