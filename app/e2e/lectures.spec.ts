@@ -29,6 +29,8 @@ async function mock(page: Page, user: typeof TEACHER) {
       case "students": return ok([{ user_id: "S1", name: "يوسف", avatar: "🌟", points: 10 }]);
       case "tgLinkToken": return ok({ url: "https://t.me/Serah_2026_bot?start=abc123" });
       case "classCode": return ok({ code: "SERAH1" });
+      // رحلة التعلّم مخفية: ترحيبها (يظهر في وضع التطوير) يغطي الصفحة ويمنع الضغط
+      case "tourGet": return ok({ progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } });
       default: return ok(true);
     }
   });
