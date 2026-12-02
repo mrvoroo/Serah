@@ -215,7 +215,9 @@ test("الأدمن تختار الفصل، واسم المحاضرة والفص�
   await page.getByLabel("اختيار الفصل").selectOption("C2");
   await expect.poll(() => calls.filter((c) => c.action === "liveState").some((c) => c.class_id === "C2")).toBe(true);
   await page.getByLabel("عنوان المحاضرة").fill("تجويد");
-  await page.getByLabel("ابدئي التسجيل مع بداية المحاضرة").uncheck();
+  // نضغط على نص الاختيار (زي المستخدمة): على WebKit لينكس شريط التمرير بيزحزح الرسم 12px فالمربع الصغير (20px) يفشل فحص Playwright
+  await page.getByText("ابدئي التسجيل مع بداية المحاضرة").click();
+  await expect(page.getByLabel("ابدئي التسجيل مع بداية المحاضرة")).not.toBeChecked();
   await page.getByRole("button", { name: "ابدئي المحاضرة الآن" }).click();
   expect(calls.find((c) => c.action === "liveStart")).toMatchObject({ class_id: "C2", title: "تجويد", rec: false });
   await expect(page.getByTestId("live-title")).toHaveText("تجويد");
