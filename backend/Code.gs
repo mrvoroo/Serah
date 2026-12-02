@@ -1262,7 +1262,9 @@ function codeFail_(k) {
 }
 // حد بسيط للطلبات لكل مستخدم (يحمي حصص UrlFetch وحجم الشيت من الاستنزاف)
 function rate_(key, max, sec) {
-  const cache = CacheService.getScriptCache(), k = 'rl:' + key;
+  // نافذة ثابتة (رقم النافذة في المفتاح): put بيجدد مدة العدّاد مع كل طلب، فمن غيرها الطلبات المنتظمة
+  // (نبضة الحضور كل دقيقة، المسجّل) كانت بتتراكم من غير ما تتصفر وتتقفل بعد فترة
+  const cache = CacheService.getScriptCache(), k = 'rl:' + key + ':' + Math.floor(Date.now() / 1000 / sec);
   const n = Number(cache.get(k) || 0) + 1;
   cache.put(k, String(n), sec);
   if (n > max) throw new Error('طلبات كثيرة، حاول بعد قليل');
@@ -3936,9 +3938,7 @@ function recAuth_(action, p) {
   let diff = got.length ^ sig.length;
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ got.charCodeAt(i % Math.max(1, got.length));
   if (diff) throw new Error('غير مصرح');
-  // عدّاد لكل ساعة (rate_ بيجدد مدة العدّاد مع كل طلب، والمسجّل بيسأل طول الوقت، فمن غير الساعة في المفتاح العدّاد ما بيتصفرش أبدًا ويتقفل)
-  // المسجّل بيسأل كل ٦ ثواني وقت المحاضرة (عشان الإيقاف المؤقت يتنفذ بسرعة) = ٦٠٠ في الساعة بالكتير
-  rate_('rec:' + action + ':' + Math.floor(Date.now() / 3600000), 1200, 3600);
+  rate_('rec:' + action, 1200, 3600); // المسجّل بيسأل كل ٦ ثواني وقت المحاضرة (عشان الإيقاف المؤقت يتنفذ بسرعة) = ٦٠٠ في الساعة بالكتير
 }
 function recLive_(p) {
   const s = rows_('LiveSessions').find(x => x.live_id === String(p.live_id || ''));
