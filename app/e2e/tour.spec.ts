@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { backend, TEACHER } from "./tour-helpers";
+// رحلة التعلّم متوقفة بطلب المالك (2026-12-03) لحد ما تتعاد مع التحديث الجديد، واختباراتها هتتحدّث معاها
+test.skip(true, "رحلة التعلّم متوقفة لحد ما تتعاد");
 
 // رحلة التعلّم: المشغّل (ترحيب، تظليل، تنقل، تخطّي، حفظ) ثم مراحل كل دور
 const TEST_STAGES = [

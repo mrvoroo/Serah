@@ -159,7 +159,7 @@ test("القرآن للمعلمات: تلاوة مرتّلة متصلة بالح
     if (!localStorage.getItem("serah_q_prefs_t")) localStorage.setItem("serah_q_prefs_t", JSON.stringify({ surah: 112, ayah: 1, reciter: "minshawy" }));
   });
   await page.goto("/Serah/teacher/quran/");
-  await expect(page.locator('a[href="/Serah/teacher/quran/"]').first()).toBeAttached();
+  await expect(page.getByRole("navigation", { name: "أنتِ هنا" })).toContainText("القرآن الكريم"); // جوه قسم «العبادات»
   await expect(page.getByRole("button", { name: "آية 1", exact: true })).toBeVisible();
   await expect(page.getByText("قراءة واستماع بتلاوة مرتّلة")).toBeVisible();
   await page.getByRole("button", { name: /إعدادات التلاوة/ }).click();
