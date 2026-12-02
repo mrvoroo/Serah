@@ -1357,7 +1357,7 @@ test('الإشعارات: الاشتراك لخوادم معروفة فقط، و
   assert.strictEqual(sent[0].opts.payload, '');
   assert.strictEqual(t.g.rows_('PushSubs').length, 1, '410 removes subscription');
   const pulled = t.call('pullNotices', { key: r.data.key });
-  assert.deepStrictEqual(pulled.data.items, [{ kind: 'p:fajr', idx: 0 }]);
+  assert.deepStrictEqual(pulled.data.items, [{ kind: 'p:fajr', idx: 0, ts: now - 60 }]);
   assert.deepStrictEqual(t.call('pullNotices', { key: r.data.key }).data.items, []);
   assert.ok(!t.call('pullNotices', { key: 'f'.repeat(64) }).ok);
   t.fetches.length = 0; t.g.pushTick();
@@ -1376,9 +1376,37 @@ test('الإشعارات: الاشتراك لخوادم معروفة فقط، و
     t.props.PUSH_LAST = String(isha - 600 - 40);
     t.g.pushTick();
     assert.strictEqual(t.fetches.filter(f => /fcm/.test(f.url)).length, 1, 'pre-prayer alert sent');
-    assert.deepStrictEqual(t.call('pullNotices', { key: r.data.key }).data.items, [{ kind: 'pre:isha', idx: 0 }]);
+    assert.deepStrictEqual(t.call('pullNotices', { key: r.data.key }).data.items, [{ kind: 'pre:isha', idx: 0, ts: isha - 600 }]);
     assert.strictEqual(Number(t.props.PUSH_NEXT), isha);
   } finally { Date.now = realNow; }
+});
+
+test('الإشعارات: جهاز واحد = اشتراك واحد (نفس الجهاز بعنوان جديد يمسح القديم)، والطابور يحمل وقت الموعد', () => {
+  const t = setup();
+  const k = t.login({ class_code: 'SERAH1', user_id: 'S1', pin: '1111' });
+  const now = Math.floor(Date.now() / 1000);
+  // اشتراكات قديمة من قبل رقم الجهاز (نفس خدمة أبل) + لابتوب على خدمة تانية
+  t.call('pushSubscribe', { endpoint: 'https://web.push.apple.com/old1', plan: [] }, k);
+  t.call('pushSubscribe', { endpoint: 'https://web.push.apple.com/old2', plan: [] }, k);
+  t.call('pushSubscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/laptop', plan: [], device: 'LAPTOP000001' }, k);
+  t.call('pushSubscribe', { endpoint: 'https://web.push.apple.com/new1', plan: [], device: 'PHONE0000001' }, k);
+  assert.deepStrictEqual(t.g.rows_('PushSubs').map(s => s.endpoint).sort(), ['https://fcm.googleapis.com/fcm/send/laptop', 'https://web.push.apple.com/new1']);
+  // نفس الجهاز اتسجل بعنوان جديد: القديم يتشال
+  const r = t.call('pushSubscribe', { endpoint: 'https://web.push.apple.com/new2', plan: [[now - 30, 'p:dhuhr', 4]], device: 'PHONE0000001' }, k);
+  assert.deepStrictEqual(t.g.rows_('PushSubs').map(s => s.endpoint).sort(), ['https://fcm.googleapis.com/fcm/send/laptop', 'https://web.push.apple.com/new2']);
+  t.props.PUSH_LAST = String(now - 300);
+  t.g.pushTick();
+  assert.deepStrictEqual(t.call('pullNotices', { key: r.data.key }).data.items, [{ kind: 'p:dhuhr', idx: 4, ts: now - 30 }]);
+});
+
+test('الإشعارات: التذكيرات غير الصلاة متوزعة (٤٥ دقيقة بينها، و٢٠ دقيقة بعيد عن تنبيهات الصلاة)', () => {
+  const t = setup();
+  const k = t.login({ class_code: 'SERAH1', user_id: 'S1', pin: '1111' });
+  const d = Math.floor(Date.now() / 1000) + 3600;
+  const plan = [[d, 'p:dhuhr', 0], [d + 900, 'dhikr', 1], [d + 1800, 'ask:dhuhr', 0], [d + 3000, 'dhikr', 2], [d + 4000, 'dhikr', 3], [d + 6000, 'duha', 0], [d + 9000, 'dhikr', 4]];
+  t.call('pushSubscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/sp', plan }, k);
+  const kept = JSON.parse(t.g.rows_('PushSubs')[0].plan);
+  assert.deepStrictEqual(kept.map(e => e[0] - d), [0, 1800, 3000, 6000, 9000]);
 });
 
 test('الإشعارات: نشر اختبار أو إضافة واجب يرسل لأطفال الفصل المفعّلين لإشعارات المهام فقط', () => {
@@ -1592,7 +1620,7 @@ test('إشعار «صليت الظهر؟» بعد الأذان بنصف ساعة
   t.props.PUSH_LAST = String(now - 60); t.props.PUSH_NEXT = '0';
   t.g.pushTick();
   assert.deepStrictEqual(t.call('pullNotices', { key: r1.data.key }).data.items, [], 'S1 already marked: no ask');
-  assert.deepStrictEqual(t.call('pullNotices', { key: r2.data.key }).data.items, [{ kind: 'ask:dhuhr', idx: 1 }]);
+  assert.deepStrictEqual(t.call('pullNotices', { key: r2.data.key }).data.items, [{ kind: 'ask:dhuhr', idx: 1, ts: adhan + 1800 }]);
 });
 
 test('الفصول: الأدمن تنشئ فصلًا وتعيّن معلمته وتضيف طلابًا لأي فصل، والمعلمة لفصلها فقط ويصلها إشعار', () => {

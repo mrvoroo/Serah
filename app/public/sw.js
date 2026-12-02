@@ -1,6 +1,6 @@
 // عامل خدمة آمن مع سفاري: لا يتدخل في فتح الصفحات نهائيًا (سفاري يرفض الصفحة لو مرّت بتحويل عبر عامل الخدمة)
 // ويخزن فقط الملفات الثابتة (الخطوط، الأيقونات، ملفات الواجهة) لتسريع الفتح. لا يخزن الـ API ولا الصوت.
-const V = "serah-v16";
+const V = "serah-v17";
 // إعدادات الإشعارات (مفتاح الجهاز ورابط الخلفية ونصوص التذكير) يكتبها التطبيق هنا، ولا تُحذف مع تحديث النسخة
 const NOTIFY = "serah-notify";
 self.addEventListener("install", () => self.skipWaiting());
@@ -112,10 +112,20 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   } catch { /* بدون إنترنت: نعرض ذكرًا عامًا */ }
   // لو النص ما وصلش (نت ضعيف أو تأخير): نعرض الموعد المحفوظ في جدول الجهاز اللي حان وقته، وإلا ذكر عام
   // (سفاري يلغي الاشتراك لو وصل إشعار ولم يُعرض شيء)
+  // رسالة قديمة اتأخرت في الطابور (أكتر من نص ساعة) ما تتعرضش متأخرة
+  const nowS = Date.now() / 1000;
+  items = items.filter((it) => !it.ts || it.ts > nowS - 30 * 60);
   if (!items.length) {
-    const plan = (await readJson(c, "plan")) || [], now = Date.now() / 1000;
-    const hit = plan.filter((e) => e[0] <= now + 60 && e[0] > now - 15 * 60).pop();
-    items = [hit ? { kind: hit[1], idx: hit[2] } : { kind: "dhikr" }];
+    const plan = (await readJson(c, "plan")) || [];
+    const hit = plan.filter((e) => e[0] <= nowS + 60 && e[0] > nowS - 15 * 60).pop();
+    if (hit) items = [{ kind: hit[1], idx: hit[2], ts: hit[0] }];
+    else {
+      // مفيش جديد: نعيد عرض آخر إشعار ظاهر بنفس علامته (يحل محله) بدل ما نزوّد إشعار مكرر
+      // (سفاري لازم يشوف إشعار مع كل رسالة، وإلا يلغي الاشتراك)
+      const shown = (await self.registration.getNotifications()).filter((n) => n.data && n.data.at > Date.now() - 2 * 3600e3).pop();
+      if (shown) return self.registration.showNotification(shown.title, { body: shown.body, dir: "rtl", lang: "ar", tag: shown.tag, silent: true, icon: shown.icon, badge: shown.badge, data: shown.data });
+      items = [{ kind: "dhikr" }];
+    }
   }
   // التطبيق مفتوح: نبلغ الصفحة لتشغّل نغمة هذا النوع (الإشعار المقفول بصوت الجهاز الافتراضي)
   try {
@@ -128,8 +138,9 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   await Promise.all(items.slice(-3).map((it, i) => {
     const n = textFor(it, texts);
     return self.registration.showNotification(n.title, {
-      body: n.body, dir: "rtl", lang: "ar", tag: it.kind + ":" + i + ":" + Date.now(),
-      icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + n.url }
+      // علامة ثابتة لكل موعد: لو نفس الموعد وصل مرتين، التاني يحل محل الأول بدل ما يتكرر
+      body: n.body, dir: "rtl", lang: "ar", tag: it.ts ? it.kind + ":" + it.ts : it.title ? "t:" + it.title : it.kind + ":" + i + ":" + Date.now(),
+      icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + n.url, at: Date.now() }
     });
   }));
 })()));

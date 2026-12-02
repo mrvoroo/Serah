@@ -31,7 +31,7 @@ const SCHEMA = {
   Prophets:     ['prophet_id', 'sort', 'name', 'title', 'tag', 'text', 'symbol', 'symbol_name', 'visible', 'updated_at'],
   // المرحلة 6: سجل الصلوات (day رقم yyyymmdd، key = user_id:day) وأجهزة الإشعارات
   PrayerLog:    ['key', 'user_id', 'day', 'prayers', 'updated_at'],
-  PushSubs:     ['sub_id', 'user_id', 'class_id', 'endpoint', 'pull_key', 'plan', 'prefs', 'created_at', 'last_seen', 'fails'],
+  PushSubs:     ['sub_id', 'user_id', 'class_id', 'endpoint', 'pull_key', 'plan', 'prefs', 'created_at', 'last_seen', 'fails', 'device'],
   // المرحلة 9: المحاضرات المباشرة (مواعيد أسبوعية، جلسات، حضور بالنبضات)
   // week_min = الدقيقة من بداية الأسبوع بالتوقيت المحلي لمنطقة tz (لا يتغير مع التوقيت الصيفي)
   LiveSlots:    ['slot_id', 'class_id', 'title', 'week_min', 'minutes', 'created_by', 'created_at', 'tz'],
@@ -2046,20 +2046,26 @@ Object.assign(ACTIONS, {
     if (endpoint.length > 1000 || !PUSH_HOSTS.test(endpoint)) throw new Error('خدمة إشعارات غير مدعومة');
     rate_('psub:' + me.user_id, 30, 3600);
     const plan = cleanPlan_(p.plan), prefs = cleanPrefs_(p.prefs);
+    // رقم ثابت للجهاز (يولّده التطبيق): لو نفس الجهاز اتسجل بعنوان جديد، القديم يتشال، فالإشعار ما يوصلش مرتين
+    const device = /^[A-Za-z0-9_-]{8,64}$/.test(String(p.device || '')) ? String(p.device) : '';
+    const host = (u) => String(u).split('/')[2] || '';
     if (me.role !== 'student') prefs.tasks = false; // إشعارات المهام للأطفال فقط
     if (me.role !== 'parent') prefs.digest = false; // الملخص الأسبوعي لأولياء الأمور فقط
     return withLock_(() => {
+      // اشتراكات نفس الجهاز القديمة (نفس الرقم، أو قديمة من غير رقم على نفس خدمة الإشعارات)
+      if (device) rows_('PushSubs').filter(s => s.user_id === me.user_id && s.endpoint !== endpoint
+        && (s.device === device || (!s.device && host(s.endpoint) === host(endpoint)))).forEach(s => remove_('PushSubs', 'sub_id', s.sub_id));
       const old = rows_('PushSubs').find(s => s.endpoint === endpoint);
       if (old) {
         if (old.user_id !== me.user_id) remove_('PushSubs', 'sub_id', old.sub_id); // نفس الجهاز لطفل آخر: يبدأ من جديد
-        else { update_('PushSubs', 'sub_id', old.sub_id, { plan: JSON.stringify(plan), prefs: JSON.stringify(prefs), last_seen: now_(), fails: 0 }); pushWake_(plan); return { key: old.pull_key }; }
+        else { update_('PushSubs', 'sub_id', old.sub_id, { plan: JSON.stringify(plan), prefs: JSON.stringify(prefs), last_seen: now_(), fails: 0, device: device || old.device || '' }); pushWake_(plan); return { key: old.pull_key }; }
       }
       // حد للأجهزة لكل طفل (يُحذف الأقدم)
       const mine = rows_('PushSubs').filter(s => s.user_id === me.user_id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
       while (mine.length >= 5) remove_('PushSubs', 'sub_id', mine.shift().sub_id);
       const key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
       append_('PushSubs', { sub_id: id_('PS'), user_id: me.user_id, class_id: me.class_id || '', endpoint, pull_key: key,
-        plan: JSON.stringify(plan), prefs: JSON.stringify(prefs), created_at: now_(), last_seen: now_(), fails: 0 });
+        plan: JSON.stringify(plan), prefs: JSON.stringify(prefs), created_at: now_(), last_seen: now_(), fails: 0, device });
       pushWake_(plan);
       return { key };
     });
@@ -2102,13 +2108,13 @@ function cleanPlan_(plan) {
     if (/^pre:/.test(e[1]) && !out.some(x => x[1] === 'p:' + e[1].slice(4) && x[0] - e[0] >= 480 && x[0] - e[0] <= 720)) return;
     lastKind[e[1]] = e[0]; prayers.push(e);
   });
-  // باقي التذكيرات: بينها ١٠ دقائق، وبعيدة عن أي تنبيه صلاة بـ٥ دقائق، وحد يومي
+  // باقي التذكيرات متوزعة: بينها ٤٥ دقيقة على الأقل، وبعيدة عن أي تنبيه صلاة بـ٢٠ دقيقة، وحد يومي
   const kept = prayers.slice(), perDay = {};
   let last = -Infinity;
   out.forEach(e => {
     if (PUSH_PRAYER.test(e[1])) return;
     const day = Math.floor(e[0] / 86400);
-    if (e[0] - last < 600 || (perDay[day] || 0) >= 8 || prayers.some(x => Math.abs(x[0] - e[0]) < 300)) return;
+    if (e[0] - last < 2700 || (perDay[day] || 0) >= 8 || prayers.some(x => Math.abs(x[0] - e[0]) < 1200)) return;
     last = e[0]; perDay[day] = (perDay[day] || 0) + 1; kept.push(e);
   });
   kept.sort((a, b) => a[0] - b[0]);
@@ -2184,7 +2190,7 @@ function pushTick() {
       if (hit && /^ask:/.test(hit[1]) && markedSince_(s.user_id, hit[1].slice(4), hit[0] - 1800)) hit = null; // علّم عليها خلاص
       // تذكير الأذكار للطفل فقط لو فصله فُتح له ذكر واحد على الأقل
       if (hit && /^(am|pm)$/.test(hit[1]) && users[s.user_id].role === 'student' && !releasedClasses_()[String(users[s.user_id].class_id)]) hit = null;
-      if (hit) queuePush_(s.sub_id, { kind: hit[1], idx: hit[2] });
+      if (hit) queuePush_(s.sub_id, { kind: hit[1], idx: hit[2], ts: hit[0] }); // ts: الجهاز يعرف الموعد فما يكررهوش
       if (hit || due.indexOf(s.sub_id) >= 0) send.push(s);
     });
     props_().setProperty('PUSH_NEXT', String(soonest));

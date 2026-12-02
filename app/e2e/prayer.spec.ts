@@ -15,7 +15,9 @@ async function mock(page: Page) {
     const data = b.action === "prayerLog" ? { days: { "2026-11-06": ["fajr", "dhuhr", "asr", "maghrib", "isha"] } }
       : b.action === "markPrayer" ? (b.done ? ["fajr"] : [])
       : b.action === "pushConfig" ? { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" }
-      : b.action === "pushSubscribe" ? { key: "a".repeat(64) } : [];
+      : b.action === "pushSubscribe" ? { key: "a".repeat(64) }
+      // الرحلة خلصت ترحيبها (نافذة الترحيب ما تغطيش الصفحة في الاختبار)
+      : b.action === "tourGet" ? { progress: { done: [], skipped: [], current: "", hidden: true, welcomed: true } } : [];
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
   });
   await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, GIRL);
@@ -167,7 +169,12 @@ test("تفعيل الإشعارات يرسل جدول ١٤ يومًا (صلوا�
   // «صليت العشاء؟» بعد الأذان بنصف ساعة
   for (const e of sub.plan.filter((x) => x[1] === "ask:isha")) expect(sub.plan.some((x) => x[1] === "p:isha" && e[0] - x[0] === 1800)).toBe(true);
   expect(kinds.has("ask:dhuhr")).toBe(true);
-  expect(sub.plan.filter((e) => e[1] === "dhikr").length).toBeGreaterThanOrEqual(39); // ٣ يوميًا × ١٣+ يوم
+  expect(sub.plan.filter((e) => e[1] === "dhikr").length).toBeGreaterThanOrEqual(33); // ٣ يوميًا (الجمعة ممكن أقل علشان تذكيرات الجمعة)
+  // تنبيه واحد بس لكل حدث صلاة في اليوم، والتذكيرات التانية متوزعة: ٤٥ دقيقة بينها و٢٠ دقيقة بعيد عن تنبيهات الصلاة
+  const P = /^(p|pre|ask):/, prs = sub.plan.filter((x) => P.test(x[1])), oth = sub.plan.filter((x) => !P.test(x[1]));
+  expect(new Set(prs.map((x) => x[1] + "@" + Math.floor(x[0] / 43200))).size).toBe(prs.length);
+  for (let i = 1; i < oth.length; i++) expect(oth[i][0] - oth[i - 1][0]).toBeGreaterThanOrEqual(2700);
+  for (const e of oth) expect(prs.some((x) => Math.abs(x[0] - e[0]) < 1200)).toBe(false);
   // الأذكار العشوائية بين ٩ص و٨م بتوقيت الجهاز
   for (const e of sub.plan.filter((x) => x[1] === "dhikr")) { const h = new Date(e[0] * 1000).toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Riyadh" }); expect(Number(h)).toBeGreaterThanOrEqual(9); expect(Number(h)).toBeLessThan(20); }
   // إيقاف نوع يعيد الإرسال بدونه

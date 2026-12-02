@@ -55,9 +55,22 @@ async function saveForWorker(key?: string, plan?: unknown[]) {
   if (key) await c.put(notifyUrl("cfg"), new Response(JSON.stringify({ api: API_URL, key })));
 }
 
+// رقم ثابت للجهاز: لو الجهاز اتسجل بعنوان إشعارات جديد، الخادم يشيل القديم (فالإشعار ما يوصلش مرتين)
+const DEVICE_KEY = "serah_device";
+function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+      id = (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, "");
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch { return ""; }
+}
+
 async function send(sub: PushSubscription, prefs: NotifyPrefs, girl: boolean) {
   const plan = buildPlan(loadPlace(), prefs, girl);
-  const r = await api<{ key: string }>("pushSubscribe", { endpoint: sub.endpoint, plan, prefs: { tasks: prefs.tasks } });
+  const r = await api<{ key: string }>("pushSubscribe", { endpoint: sub.endpoint, plan, prefs: { tasks: prefs.tasks }, device: deviceId() });
   await saveForWorker(r.key, plan);
   try { localStorage.setItem(SYNC_KEY, String(Date.now())); } catch { /* لا شيء */ }
 }

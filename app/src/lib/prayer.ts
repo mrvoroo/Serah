@@ -55,8 +55,11 @@ export const fmtHijri = (d: Date) => { try { return d.toLocaleDateString("ar-SA-
 /* ===== جدول الإشعارات (١٤ يومًا) يُرسل للخادم الذي يرسلها في وقتها ===== */
 export type NotifyPrefs = { prayer: boolean; dhikr: boolean; duha: boolean; friday: boolean; tasks: boolean; azkar: boolean };
 export const DEFAULT_PREFS: NotifyPrefs = { prayer: true, dhikr: true, duha: true, friday: true, tasks: true, azkar: true };
-// تذكير أذكار الصباح بعد الفجر بـ٤٥ دقيقة، والمساء بعد العصر بـ٤٥ دقيقة (للطفل يرسله الخادم فقط لو فصله فُتح له ذكر)
-export const AZKAR_AFTER_SEC = 45 * 60;
+// تذكير أذكار الصباح بعد الفجر بساعة، والمساء بعد العصر بساعة (بعد «صليت؟» بنص ساعة مش وراه على طول)
+// (للطفل يرسله الخادم فقط لو فصله فُتح له ذكر)
+export const AZKAR_AFTER_SEC = 60 * 60;
+// التذكيرات غير الصلاة: بعيدة عن تنبيهات الصلاة ٢٥ دقيقة، وعن بعضها ٥٠ دقيقة (الخادم بيشترط ٢٠ و٤٥)
+const GAP_PRAYER = 25 * 60, GAP_OTHER = 50 * 60;
 const AZ_POOL = 13;
 const PREFS_KEY = "serah_notify_prefs";
 export function loadPrefs(): NotifyPrefs { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") }; } catch { return DEFAULT_PREFS; } }
@@ -79,23 +82,33 @@ export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from 
     const day = addDays(from, i), t = timesFor(day, place), r = rng(Number(iso(day).replace(/-/g, "")));
     // لكل صلاة تنبيهان: قبلها بـ١٠ دقائق «اقترب وقت الصلاة»، وعند الأذان «حان وقت الصلاة»
     // وبعد الأذان بنصف ساعة «صليت الظهر؟» يفتح جدول الصلاة ليعلّم عليها (الخادم لا يرسله لمن علّم خلاص)
+    // لكل صلاة ٣ تنبيهات بس: قبلها بـ١٠ دقائق، وعند الأذان، و«صليت؟» بعده بنص ساعة
+    const pr: number[] = [];
+    PRAYER_IDS.forEach((p) => { pr.push(sec(t[p]) - PRE_PRAYER_SEC, sec(t[p]), sec(t[p]) + ASK_AFTER_SEC); });
     if (prefs.prayer) PRAYER_IDS.forEach((p) => { out.push([sec(t[p]) - PRE_PRAYER_SEC, `pre:${p}`, i * 2]); out.push([sec(t[p]), `p:${p}`, i * 2 + 1]); out.push([sec(t[p]) + ASK_AFTER_SEC, `ask:${p}`, i]); });
-    if (prefs.dhikr) {
-      // ٣ تذكيرات في أوقات عشوائية بين ٩ صباحًا و٨ مساءً، بعيدًا عن وقت الصلاة بـ٢٠ دقيقة
-      let n = 0, tries = 0;
-      while (n < 3 && tries++ < 40) {
-        const d = at(day, 9, Math.floor(r() * 11 * 60));
-        if (PRAYER_IDS.some((p) => Math.abs(d.getTime() - t[p].getTime()) < 20 * 60e3 || Math.abs(d.getTime() - t[p].getTime() - ASK_AFTER_SEC * 1000) < 10 * 60e3)) continue;
-        out.push([sec(d), "dhikr", Math.floor(r() * R.dhikr.length)]); n++;
-      }
-    }
-    if (prefs.azkar) { out.push([sec(t.fajr) + AZKAR_AFTER_SEC, "am", Math.floor(r() * AZ_POOL)]); out.push([sec(t.asr) + AZKAR_AFTER_SEC, "pm", Math.floor(r() * AZ_POOL)]); }
-    // الضحى: منتصف ما بين الشروق والظهر
-    if (prefs.duha) out.push([sec(new Date((t.sunrise.getTime() + t.dhuhr.getTime()) / 2)), "duha", i % Math.max(1, R.duha.length)]);
+    // باقي التذكيرات: أي واحد قريب من تنبيه صلاة أو من تذكير تاني ما يتحطش
+    const other: number[] = [];
+    const fits = (ts: number) => !pr.some((x) => Math.abs(x - ts) < GAP_PRAYER) && !other.some((x) => Math.abs(x - ts) < GAP_OTHER);
+    const add = (ts: number, kind: string, idx: number) => { if (!fits(ts)) return; other.push(ts); out.push([ts, kind, idx]); };
     if (prefs.friday && day.getDay() === 5) {
-      out.push([sec(at(day, 8, 30)), "fri", fridayIdx(/الكهف/, 1)]);
-      out.push([sec(new Date(t.dhuhr.getTime() - 75 * 60e3)), "fri", girl ? fridayIdx(/الصلاة على النبي/, 2) : fridayIdx(/الغسل|بكّر/, 4)]);
-      out.push([sec(new Date(t.maghrib.getTime() - 45 * 60e3)), "fri", fridayIdx(/ساعة/, 3)]);
+      add(sec(at(day, 8, 30)), "fri", fridayIdx(/الكهف/, 1));
+      add(sec(new Date(t.dhuhr.getTime() - 75 * 60e3)), "fri", girl ? fridayIdx(/الصلاة على النبي/, 2) : fridayIdx(/الغسل|بكّر/, 4));
+      add(sec(new Date(t.maghrib.getTime() - 45 * 60e3)), "fri", fridayIdx(/ساعة/, 3));
+    }
+    if (prefs.azkar) { add(sec(t.fajr) + AZKAR_AFTER_SEC, "am", Math.floor(r() * AZ_POOL)); add(sec(t.asr) + AZKAR_AFTER_SEC, "pm", Math.floor(r() * AZ_POOL)); }
+    // الضحى: منتصف ما بين الشروق والظهر
+    if (prefs.duha) add(sec(new Date((t.sunrise.getTime() + t.dhuhr.getTime()) / 2)), "duha", i % Math.max(1, R.duha.length));
+    if (prefs.dhikr) {
+      // ٣ تذكيرات ذكر متوزعة على اليوم (٩ ص – ٨ م): واحد في كل تلت (الصبح، نص اليوم، آخر اليوم)،
+      // في وقت فاضي أقرب ما يكون لنص التلت (مع تغيير بسيط كل يوم)
+      [0, 1, 2].forEach((w) => {
+        const from = w * 220, mid = from + 110 + Math.round((r() - 0.5) * 60);
+        const c: number[] = [];
+        for (let m = from; m < from + 220; m += 5) { const ts = sec(at(day, 9, m)); if (fits(ts)) c.push(ts); }
+        const want = sec(at(day, 9, mid));
+        c.sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
+        if (c.length) add(c[0], "dhikr", Math.floor(r() * R.dhikr.length));
+      });
     }
   }
   const now = sec(new Date());
