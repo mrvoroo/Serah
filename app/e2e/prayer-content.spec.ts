@@ -51,7 +51,7 @@ test("الأدمن تضيف فيديو وذكرًا، يبقى مخفيًا حت
   await as(page, be, ADMIN);
   await page.goto("/Serah/teacher/prayer-content/");
   await expect(page.getByRole("heading", { name: "محتوى الصلاة" })).toBeVisible();
-  await expect(page.locator('a[href="/Serah/teacher/prayer-content/"]').first()).toBeAttached();
+  await expect(page.getByRole("navigation", { name: "أنتِ هنا" })).toContainText("محتوى الصلاة");
 
   // فيديو الوضوء: رابط خاطئ ثم صحيح
   await expect(page.getByTestId("video-slot")).toHaveCount(17);
@@ -155,6 +155,8 @@ test("المعلمة العادية: لا ترى «محتوى الصلاة» و�
   await as(page, be, TEACHER);
   await page.goto("/Serah/teacher/prayer-content/");
   await expect(page).toHaveURL(/\/Serah\/teacher\/$/);
+  await page.goto("/Serah/teacher/s/worship/"); // مربع «محتوى الصلاة» للأدمن بس
+  await expect(page.getByRole("list", { name: "العبادات والمحتوى" })).toBeVisible();
   await expect(page.locator('a[href="/Serah/teacher/prayer-content/"]')).toHaveCount(0);
   expect(be.calls.some((c) => c.action === "salahExtras" && c.all)).toBe(false);
 });

@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { LayoutDashboard, Users, Headphones, Upload, MessageSquareHeart, Settings, LogOut, Menu, ShieldCheck, UserCog, ScrollText, Map, Sparkles, ClipboardCheck, NotebookPen, Info, Radio, Clock, BookHeart, School, BookOpen, Sun, SunMedium, Star, Moon, Mic, Sprout, Trophy, BookMarked } from "lucide-react";
+import { ChevronLeft, Home, Info, LogOut, Mic, Moon, Settings, ShieldCheck, UserCog, Users, ArrowRight, type LucideIcon } from "lucide-react";
 import { session, type Role } from "@/lib/api";
 import { ROLE_LABEL, stopViewAs, viewAsInfo } from "@/lib/view-as";
 import { useRequireRole } from "@/components/kid/kid-shell";
@@ -14,118 +14,111 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { cn, teacherTitle } from "@/lib/utils";
 import { EncouragementCloud } from "@/components/teacher/encouragement-cloud";
 import { BrandMark } from "@/components/brand-logo";
-import { HomeBack } from "@/components/home-back";
-import { useLiveReady } from "@/components/live/live-banner";
+import { SECTIONS, locate, type SectionId } from "@/lib/teacher-sections";
 
-const RANK: Record<Role, number> = { parent: -1, student: 0, teacher: 1, admin: 2, superadmin: 3 };
+// إطار المعلمة: بدل القائمة الطويلة، ٤ أزرار بس (الرئيسية + ٣ أقسام) — فوق على الكمبيوتر، وتحت على الموبايل زي شاشة الأطفال.
+// جوه أي صفحة: مسار «الرئيسية ← القسم ← الصفحة» وزرار رجوع للقسم. الإعدادات و«من نحن» والخروج في قايمة صورة المعلمة.
+type Tab = { id: "home" | SectionId; href: string; label: string; icon: LucideIcon };
+const SECTION_ICON: Record<SectionId, LucideIcon> = { lessons: Mic, kids: Users, worship: Moon };
+const TABS: Tab[] = [{ id: "home", href: "/teacher/", label: "الرئيسية", icon: Home }, ...SECTIONS.map((s) => ({ id: s.id, href: s.href, label: s.short, icon: SECTION_ICON[s.id] }))];
 
-// كل عنصر يظهر لمن رتبته >= min (المطوّر يرى كل شيء)
-export const TEACHER_NAV: { href: string; label: string; icon: typeof Users; min?: Role }[] = [
-  { href: "/admin/", label: "لوحة المطوّر", icon: ShieldCheck, min: "superadmin" },
-  { href: "/admin/users/", label: "المستخدمون", icon: UserCog, min: "superadmin" },
-  { href: "/teacher/", label: "لوحة التحكم", icon: LayoutDashboard },
-  { href: "/teacher/students/", label: "الطلاب", icon: Users },
-  { href: "/teacher/classes/", label: "الفصول", icon: School, min: "admin" },
-  { href: "/teacher/team/", label: "المعلمات", icon: UserCog, min: "admin" },
-  { href: "/teacher/live/", label: "المحاضرة المباشرة", icon: Radio },
-  { href: "/teacher/quran/", label: "القرآن الكريم", icon: BookOpen },
-  { href: "/teacher/prayer/", label: "جدول الصلوات", icon: Clock },
-  { href: "/teacher/azkar/", label: "أذكار الصباح والمساء", icon: Sun },
-  { href: "/teacher/names/", label: "الأسماء الحسنى", icon: Star },
-  { href: "/teacher/prayer-content/", label: "محتوى الصلاة", icon: BookHeart, min: "admin" },
-  { href: "/teacher/azkar-release/", label: "أذكار الأطفال", icon: SunMedium, min: "admin" },
-  { href: "/teacher/duas-release/", label: "أدعية الأطفال", icon: Moon, min: "admin" },
-  { href: "/teacher/hadith-release/", label: "أحاديث الأطفال", icon: BookMarked, min: "admin" },
-  { href: "/teacher/hifz/", label: "حفظ الطلاب", icon: Sprout },
-  { href: "/teacher/recitations/", label: "تلاوات الأطفال", icon: Mic },
-  { href: "/teacher/challenges/", label: "تحديات المواسم", icon: Trophy },
-  { href: "/teacher/lectures/", label: "المحاضرات", icon: Headphones },
-  { href: "/teacher/upload/", label: "رفع تسجيل", icon: Upload },
-  { href: "/teacher/quizzes/", label: "الاختبارات", icon: ClipboardCheck },
-  { href: "/teacher/homework/", label: "الواجبات", icon: NotebookPen },
-  { href: "/teacher/suggestions/", label: "الاقتراحات", icon: MessageSquareHeart },
-  { href: "/kid/journey/", label: "رحلة الأنبياء", icon: Sparkles },
-  { href: "/teacher/journey/", label: "إدارة الرحلة", icon: Map, min: "admin" },
-  { href: "/teacher/audit/", label: "سجل العمليات", icon: ScrollText, min: "admin" },
-  { href: "/teacher/settings/", label: "الإعدادات", icon: Settings },
-  { href: "/about/", label: "من نحن", icon: Info },
-];
-
-function Brand({ role }: { role?: Role }) {
+function Tabs({ active, where }: { active?: Tab["id"]; where: "top" | "bottom" }) {
   return (
-    <Link href={role === "superadmin" ? "/admin/" : "/teacher/"} className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية">
-      <BrandMark />
-    </Link>
-  );
-}
-
-function NavList({ onNavigate, id, role }: { onNavigate?: () => void; id: string; role?: Role }) {
-  const path = usePathname();
-  const rank = role ? RANK[role] : 0;
-  const live = useLiveReady();
-  return (
-    <nav aria-label="قائمة المعلمة" className="flex flex-col gap-1">
-      {TEACHER_NAV.filter((n) => (!n.min || rank >= RANK[n.min]) && (live || n.href !== "/teacher/live/")).map((n) => {
-        const exact = n.href === "/teacher/" || n.href === "/admin/";
-        const bare = n.href.replace(/\/$/, "");
-        const on = exact ? path === bare || path === n.href : path === bare || path.startsWith(n.href); // حتى لا يُضاء «جدول الصلوات» داخل «محتوى الصلاة»
-        const Icon = n.icon;
+    <>
+      {TABS.map((t) => {
+        const on = active === t.id, Icon = t.icon;
         return (
-          <Link key={n.href} href={n.href} data-tour={`nav:${n.href}`} onClick={(e) => { guardNav(n.href)(e); if (!e.defaultPrevented) onNavigate?.(); }} aria-current={on ? "page" : undefined}
-            className={cn("relative flex h-12 items-center gap-3 rounded-2xl px-4 font-bold transition-colors", on ? "text-white" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
-            {on && <motion.span layoutId={`t-nav-${id}`} className="absolute inset-0 rounded-2xl bg-hero" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-            <Icon className="relative size-5" /><span className="relative">{n.label}</span>
+          <Link key={t.id} href={t.href} onClick={guardNav(t.href)} aria-current={on ? "page" : undefined}
+            data-tour={t.id === "home" ? "nav:/teacher/" : `nav-section:${t.id}`}
+            className={cn("relative flex items-center justify-center font-bold transition-colors",
+              where === "top" ? "h-12 gap-2 rounded-2xl px-4 text-base" : "h-14 flex-1 flex-col gap-0.5 rounded-[20px] text-xs",
+              on ? "text-white" : "text-muted-foreground hover:text-foreground")}>
+            {on && <motion.span layoutId={`t-tab-${where}`} className="absolute inset-0 rounded-[inherit] bg-hero" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+            <Icon className={cn("relative", where === "top" ? "size-5" : "size-6")} /><span className="relative whitespace-nowrap">{t.label}</span>
           </Link>
         );
       })}
-    </nav>
+    </>
+  );
+}
+
+function ProfileMenu({ role, name, onLogout }: { role?: Role; name: string; onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+  const row = "flex h-14 items-center gap-3 rounded-2xl px-4 text-lg font-bold transition hover:bg-secondary active:scale-[0.98]";
+  const links: { href: string; label: string; icon: LucideIcon; show: boolean }[] = [
+    { href: "/admin/", label: "لوحة المطوّر", icon: ShieldCheck, show: role === "superadmin" },
+    { href: "/admin/users/", label: "المستخدمون", icon: UserCog, show: role === "superadmin" },
+    { href: "/teacher/settings/", label: "الإعدادات", icon: Settings, show: true },
+    { href: "/about/", label: "من نحن", icon: Info, show: true },
+  ];
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={
+        <button type="button" aria-label="حسابي والإعدادات" data-tour="menu" className="flex h-11 items-center gap-2 rounded-2xl bg-secondary ps-1 pe-1 sm:pe-3">
+          <span className="grid size-9 place-items-center rounded-xl bg-hero font-heading text-lg font-extrabold text-white">{name.replace(/^أ\.\s*/, "").charAt(0) || "؟"}</span>
+          <span className="hidden max-w-32 truncate font-bold sm:inline">{name}</span>
+        </button>} />
+      <SheetContent side="left" className="w-80 gap-3 p-4">
+        <SheetHeader className="p-0">
+          <SheetTitle className="font-heading text-xl font-extrabold">{name}</SheetTitle>
+          <p className="text-sm text-muted-foreground">{role ? ROLE_LABEL[role] : ""}</p>
+        </SheetHeader>
+        <nav aria-label="حسابي" className="flex flex-col gap-1">
+          {links.filter((l) => l.show).map((l) => { const Icon = l.icon; return <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={row}><Icon className="size-6 text-primary" /> {l.label}</Link>; })}
+          <div className={cn(row, "justify-between hover:bg-transparent")}><span>الوضع الليلي</span><ThemeToggle /></div>
+          <button type="button" onClick={onLogout} className={cn(row, "mt-2 text-destructive hover:bg-destructive/10")}><LogOut className="size-6" /> تسجيل الخروج</button>
+        </nav>
+      </SheetContent>
+    </Sheet>
   );
 }
 
 export function TeacherShell({ children, roles = ["teacher", "admin", "superadmin"] }: { children: ReactNode; roles?: Role[] }) {
   const user = useRequireRole(roles);
   const tour = useTour();
-  const here = usePathname();
+  const path = usePathname() || "";
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const role = user?.role;
   const logout = () => { if (viewAsInfo()) return stopViewAs(); session.clear(); router.replace("/teacher/login/"); };
+  const isHome = /^\/teacher\/?$/.test(path);
+  const { section, item } = locate(path);
+  const active: Tab["id"] | undefined = isHome ? "home" : section?.id;
+  const name = teacherTitle(user?.name, user?.role);
 
   return (
-    <div className="min-h-svh lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className="sticky top-0 hidden h-svh flex-col gap-4 overflow-hidden border-e bg-card/60 p-4 backdrop-blur lg:flex">
-        <Brand role={role} />
-        {/* القائمة تسكرول وحدها (الشعار فوق وبطاقة الحساب تحت ثابتين) حتى لو زادت العناصر */}
-        <div data-testid="side-nav-scroll" className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"><NavList id="side" role={role} /></div>
-        <div className="flex shrink-0 items-center justify-between rounded-2xl bg-secondary/60 p-3">
-          <div className="min-w-0"><p className="truncate font-bold">{teacherTitle(user?.name, user?.role)}</p><p className="text-xs text-muted-foreground">{role ? ROLE_LABEL[role] : ""}</p></div>
-          <button type="button" onClick={logout} aria-label="خروج" className="grid size-10 place-items-center rounded-xl hover:bg-secondary"><LogOut className="size-5" /></button>
+    <div className="min-h-svh pb-28 lg:pb-0">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
+          <Link href={role === "superadmin" ? "/admin/" : "/teacher/"} className="flex shrink-0 items-center" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
+          <nav aria-label="أقسام المعلمة" className="hidden items-center gap-1 rounded-[22px] border bg-card/80 p-1 shadow-soft lg:flex"><Tabs active={active} where="top" /></nav>
+          <ProfileMenu role={role} name={name} onLogout={logout} />
         </div>
-      </aside>
-      <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-background/80 px-4 py-3 backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger render={<button type="button" aria-label="فتح القائمة" data-tour="menu" className="grid size-11 place-items-center rounded-2xl bg-secondary lg:hidden"><Menu className="size-5" /></button>} />
-              <SheetContent side="right" className="w-72 gap-4 overflow-hidden p-4">
-                <SheetHeader className="p-0"><SheetTitle className="sr-only">القائمة</SheetTitle><Brand role={role} /></SheetHeader>
-                <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"><NavList id="sheet" role={role} onNavigate={() => setOpen(false)} /></div>
-                <div className="flex shrink-0 items-center justify-between rounded-2xl bg-secondary/60 p-3">
-                  <div className="min-w-0"><p className="truncate font-bold">{teacherTitle(user?.name, user?.role)}</p><p className="text-xs text-muted-foreground">{role ? ROLE_LABEL[role] : ""}</p></div>
-                  <button type="button" onClick={logout} className="flex h-10 items-center gap-2 rounded-xl px-3 font-bold text-destructive hover:bg-destructive/10"><LogOut className="size-5" /> خروج</button>
-                </div>
-              </SheetContent>
-            </Sheet>
-            <div className="lg:hidden"><Brand role={role} /></div>
-            <p className="hidden font-heading text-lg font-extrabold lg:block">أهلًا {teacherTitle(user?.name, user?.role)}</p>
+      </header>
+
+      <main className="mx-auto max-w-6xl p-4 lg:p-6">
+        {/* جوه أي صفحة: المعلمة تعرف هي فين وترجع بضغطة */}
+        {user && item && section && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Link href={section.href} className="flex h-11 items-center gap-2 rounded-2xl bg-secondary px-4 font-bold transition active:scale-95"><ArrowRight className="size-5" /> رجوع لقسم {section.short}</Link>
+            <nav aria-label="أنتِ هنا" className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+              <Link href="/teacher/" className="hover:text-foreground">الرئيسية</Link><ChevronLeft className="size-4 shrink-0" />
+              <Link href={section.href} className="hover:text-foreground">{section.title}</Link><ChevronLeft className="size-4 shrink-0" />
+              <span className="truncate font-bold text-foreground">{item.label}</span>
+            </nav>
           </div>
-          <div className="flex items-center gap-2"><HomeBack /><ThemeToggle /></div>
-        </header>
-        <main className="mx-auto max-w-6xl p-4 lg:p-6">{user ? children : null}</main>
-        {/* أثناء رحلة التعلّم ما نزحمش الشاشة بسحابة «من هدي النبي ﷺ» */}
-        {/* الحديث ما يظهرش فوق غرفة المحاضرة المباشرة */}
-        {user && user.role !== "superadmin" && !tour?.active && !here?.includes("/teacher/live") && <EncouragementCloud />}
-      </div>
+        )}
+        {user && !isHome && !section && (
+          <Link href="/teacher/" className="mb-4 flex h-11 w-fit items-center gap-2 rounded-2xl bg-secondary px-4 font-bold transition active:scale-95"><ArrowRight className="size-5" /> رجوع للرئيسية</Link>
+        )}
+        {user ? children : null}
+      </main>
+
+      {/* الموبايل: نفس الأقسام تحت زي شريط الأطفال، بالأسماء مكتوبة */}
+      <nav aria-label="أقسام المعلمة" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md pb-safe lg:hidden">
+        <div className="flex items-center gap-1 rounded-[28px] border bg-card/95 p-1.5 shadow-soft backdrop-blur-md"><Tabs active={active} where="bottom" /></div>
+      </nav>
+      {/* أثناء رحلة التعلّم ما نزحمش الشاشة بسحابة «من هدي النبي ﷺ»، ولا فوق غرفة المحاضرة المباشرة */}
+      {user && user.role !== "superadmin" && !tour?.active && !path.includes("/teacher/live") && <EncouragementCloud />}
     </div>
   );
 }

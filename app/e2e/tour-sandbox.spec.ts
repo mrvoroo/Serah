@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+// الاختبار ده عايز الرحلة شغالة (في الاختبارات الآلية بتبقى مقفولة إلا بالعلامة دي)
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("serah_tour_e2e", "1")); });
 
 // وضع التجربة لرحلة التعلّم: كل الإضافات وهمية في الجهاز، ولا يخرج أي طلب كتابة للسيرفر الحقيقي
 type Call = { action: string; [k: string]: unknown };

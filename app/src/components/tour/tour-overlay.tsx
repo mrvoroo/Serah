@@ -1,4 +1,5 @@
 "use client";
+import { sectionOfHref } from "@/lib/teacher-sections";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, HelpCircle, Sparkles, X } from "lucide-react";
@@ -71,8 +72,11 @@ export function TourOverlay() {
       if (!el || !el.isConnected || now - lastQuery > 500) {
         lastQuery = now;
         el = findTarget(want); menu = false;
-        // على الموبايل عنصر القائمة جوه قائمة مقفولة: نشاور على زرار القائمة الأول
-        if (!el && step?.kind === "go") { el = findTarget("menu"); menu = !!el; }
+        // الصفحة جوه قسم من أقسام المعلمة: نشاور على زرار القسم الأول (وبعدين على مربعها جوه القسم)، وإلا على زرار القائمة
+        if (!el && step?.kind === "go") {
+          const sid = step.href ? sectionOfHref(step.href) : undefined;
+          el = (sid && findTarget(`nav-section:${sid}`)) || findTarget("menu"); menu = !!el;
+        }
       }
       if (el) {
         if (scrolledFor !== el) {

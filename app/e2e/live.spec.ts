@@ -65,8 +65,8 @@ test("المعلمة: ضغطة تبدأ المحاضرة والتسجيل، وض
   test.skip(browserName !== "chromium", "التسجيل بمايك وهمي على كروم");
   const calls = await mock(page, ADMIN);
   await fakeMic(page);
-  await page.goto("/Serah/teacher/");
-  await page.getByRole("link", { name: /محاضرة مباشرة/ }).click();
+  await page.goto("/Serah/teacher/s/lessons/");
+  await page.getByRole("link", { name: /المحاضرة المباشرة/ }).click();
   await expect(page.getByRole("heading", { name: "المحاضرة المباشرة" })).toBeVisible();
   await expect(page.getByText(/المحاضرة الجاية: الثلاثاء/)).toBeVisible();
   await page.getByLabel("عنوان المحاضرة").fill("قصة يوسف");

@@ -9,7 +9,8 @@ const VOICE_OGG = fs.readFileSync(path.join(__dirname, "..", "..", "backend", "t
 // نفس دالة التحويل التي تعمل في Apps Script
 const code = fs.readFileSync(path.join(__dirname, "..", "..", "backend", "Code.gs"), "utf8");
 const muxer = code.slice(code.indexOf("function oggOpusToWebm_"));
-const oggOpusToWebm = new Function(muxer + "\nreturn oggOpusToWebm_;")() as (u: Uint8Array) => Uint8Array;
+// باقي الملف بعد الدالة فيه Object.assign(POLICY/ACTIONS, ...) على مستوى الملف: بدائل فاضية عشان يتنفذ
+const oggOpusToWebm = new Function("const POLICY = {}, ACTIONS = {};\n" + muxer + "\nreturn oggOpusToWebm_;")() as (u: Uint8Array) => Uint8Array;
 const VOICE_WEBM = Buffer.from(oggOpusToWebm(new Uint8Array(VOICE_OGG)));
 
 const TEACHER = { user_id: "T1", name: "المعلمة", role: "admin", class_id: "C1", avatar: "" };
