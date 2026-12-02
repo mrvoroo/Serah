@@ -7,6 +7,7 @@ import { AboutBackdrop } from "@/components/about/backdrop";
 import { AvatarCircle } from "@/components/about/profile-page";
 import { useHome } from "@/components/home-back";
 import { useMotionAllowed } from "@/lib/tier";
+import { AboutInfo } from "@/components/about/about-info";
 
 // «من نحن»: صورة الفريق (أحمد وعبد الله بالخوذة) في الأول، وقصة المنصة، ثم دائرتان تفتح كل منهما صفحة صاحبها
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -69,6 +70,8 @@ export default function About() {
             </Link>
           ))}
         </section>
+        <AboutInfo />
+
         <Link href="/privacy/" className="text-sm text-white/70 underline underline-offset-4 hover:text-[#FFC24D]">الخصوصية وحماية بيانات الأطفال</Link>
       </div>
     </main>
