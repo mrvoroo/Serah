@@ -33,7 +33,9 @@ function boot() {
       getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 },
       computeDigest: (_, s) => signed(crypto.createHash('sha256').update(s).digest()),
       computeHmacSha256Signature: (s, k) => { const b = (x) => (Array.isArray(x) ? Buffer.from(Uint8Array.from(x, (v) => v & 255)) : x); return signed(crypto.createHmac('sha256', b(k)).update(b(s)).digest()); },
-      base64EncodeWebSafe: (x) => Buffer.from(typeof x === 'string' ? x : Uint8Array.from(x.map(b => b & 255))).toString('base64url'),
+      // زي Apps Script: نص من غير charset بيتحول Latin-1، والحروف العربية بتبقى «?»
+      Charset: { UTF_8: 'UTF-8' },
+      base64EncodeWebSafe: (x, cs) => (typeof x !== 'string' ? Buffer.from(Uint8Array.from(x.map(b => b & 255))) : cs ? Buffer.from(x, 'utf8') : Buffer.from(x.replace(/[^\x00-\xff]/g, '?'), 'latin1')).toString('base64url'),
       base64DecodeWebSafe: (s) => [...Buffer.from(s, 'base64url')],
       base64Encode: (x) => Buffer.from(Uint8Array.from(x, (b) => b & 255)).toString('base64'),
       base64Decode: (s) => signed(Buffer.from(s, 'base64')),

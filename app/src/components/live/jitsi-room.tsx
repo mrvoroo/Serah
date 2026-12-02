@@ -7,8 +7,9 @@ import { loadJitsi, type JitsiApi, type LiveRoom } from "@/lib/live";
 // غرفة المحاضرة داخل المنصة (سيرفر Jitsi الخاص): بدون صفحة انتظار ولا طلب تنزيل تطبيق.
 // الأطفال يدخلون والمايك والكاميرا مقفولين، وأزرارهم قليلة، والمعلمة تفعّل «إذن الكلام» فلا يتكلم طفل إلا بإذنها.
 // زر الخروج الأحمر غير موجود عند المعلمة: الإنهاء من زر المنصة فقط (حتى لا تظن أنها أنهت وهي خرجت فقط)
-const KID_TOOLS = ["microphone", "raisehand", "fullscreen", "hangup"];
-const TEACHER_TOOLS = ["microphone", "camera", "desktop", "raisehand", "participants-pane", "mute-everyone", "tileview", "fullscreen"];
+// «تكبير الشاشة» و«خروج» في شريط المنصة فوق الغرفة (زر ملء الشاشة بتاع Jitsi ما بيشتغلش جوه الإطار)
+const KID_TOOLS = ["microphone", "raisehand", "hangup"];
+const TEACHER_TOOLS = ["microphone", "camera", "desktop", "raisehand", "participants-pane", "mute-everyone", "tileview"];
 
 type Props = { room: LiveRoom; teacher: boolean; className?: string; onJoined?: () => void; onLeft?: () => void; onMute?: (muted: boolean) => void; onApi?: (api: JitsiApi | null) => void };
 export function JitsiRoom({ room, teacher, className, onJoined, onLeft, onMute, onApi }: Props) {

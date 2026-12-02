@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, Loader2, Mic, MicOff, Radio, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, Loader2, Mic, MicOff, Radio, Square, Trash2, Users } from "lucide-react";
 import { api, session } from "@/lib/api";
 import { invalidate, useApi } from "@/hooks/use-api";
 import { Icon3D } from "@/components/icon3d";
 import { JitsiRoom } from "@/components/live/jitsi-room";
+import { LiveStage } from "@/components/live/live-stage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,12 +111,13 @@ export default function TeacherLive() {
   const end = async () => {
     const r = room ?? (data?.live ? ({ live_id: data.live.live_id } as LiveRoom) : null);
     if (!r || ending.current) return;
-    ending.current = true; setBusy(true); setAskEnd(false);
+    // النافذة بتفضل مفتوحة وزرها بيلف لحد ما الإنهاء يتأكد، وبعدها تتقفل
+    ending.current = true; setBusy(true);
     try {
       try { jitsi.current?.executeCommand("endConference"); } catch { /* */ }
       await api("liveEnd", { live_id: r.live_id });
     } catch (e) { toast.error((e as Error).message); ending.current = false; setBusy(false); return; }
-    setInside(false); setSaving(true);
+    setAskEnd(false); setInside(false); setSaving(true);
     toast.success("انتهت المحاضرة، والحضور اتسجل ✨");
     let fileId = "", seconds = 0, failed = false;
     try {
@@ -162,11 +164,18 @@ export default function TeacherLive() {
             <span className="flex items-center gap-1 rounded-xl bg-secondary px-3 py-2 text-sm font-bold"><Users className="size-4" /> {here.toLocaleString("ar-EG")} طفل موجود</span>
             <span className="min-w-0 flex-1 truncate font-heading font-extrabold">{room.title}</span>
             {!inside && !saving && <Button variant="secondary" size="lg2" onClick={() => setInside(true)}>العودة للمحاضرة</Button>}
-            {!saving && <Button variant="destructive" size="lg2" onClick={() => setAskEnd(true)} disabled={busy}>إنهاء المحاضرة</Button>}
+            {!inside && !saving && <Button variant="destructive" size="lg2" onClick={() => setAskEnd(true)} disabled={busy}>إنهاء المحاضرة</Button>}
           </div>
           {silent && recOn && <p role="alert" className="flex gap-2 rounded-2xl bg-amber-500/15 p-3 text-sm font-bold leading-7 text-amber-800 dark:text-amber-200"><AlertTriangle className="size-5 shrink-0" /> الجهاز وقف المايك عن التسجيل. التسجيل ممكن يكون صامت — الأفضل لاب توب أو موبايل أندرويد.</p>}
           {saving ? <p className="flex items-center justify-center gap-2 rounded-[20px] bg-secondary p-4 text-center font-bold leading-8" aria-live="polite"><Loader2 className="size-5 animate-spin" /> جارٍ حفظ التسجيل{progress ? ` ${progress}%` : ""}… لا تقفلي الصفحة</p>
-            : inside ? <JitsiRoom room={room} teacher onLeft={() => setAskEnd(true)} onMute={onMute} onApi={(a) => { jitsi.current = a; }} />
+            : inside ? (
+              <LiveStage title={room.title} onLeave={() => setInside(false)}
+                actions={(exit) => <button type="button" onClick={() => { exit(); setAskEnd(true); }} disabled={busy} aria-label="إنهاء المحاضرة"
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-destructive px-3 text-sm font-bold text-white transition active:scale-95 disabled:opacity-60">
+                  {busy ? <Loader2 className="size-5 animate-spin" /> : <Square className="size-4 fill-current" />} إنهاء<span className="hidden sm:inline"> المحاضرة</span></button>}>
+                {(full) => <JitsiRoom room={room} teacher className={full ? "h-auto min-h-0 flex-1 rounded-none shadow-none" : undefined}
+                  onLeft={() => { if (!ending.current) setInside(false); }} onMute={onMute} onApi={(a) => { jitsi.current = a; }} />}
+              </LiveStage>)
             : <p className="rounded-[20px] bg-secondary/60 p-4 text-center leading-8">المحاضرة{recOn || srvOn ? " والتسجيل" : ""} لسه شغالين. اضغطي «العودة للمحاضرة» أو «إنهاء المحاضرة» لما تخلصي.</p>}
         </section>
       )}
@@ -208,10 +217,10 @@ export default function TeacherLive() {
       <Slots state={data} admin={isAdmin} onChange={reload} />
       <Recent state={data} openId={done?.live_id} />
 
-      <Dialog open={askEnd} onOpenChange={setAskEnd}>
+      <Dialog open={askEnd} onOpenChange={(o) => { if (!busy) setAskEnd(o); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>إنهاء المحاضرة؟</DialogTitle><DialogDescription>المحاضرة هتقفل للكل، ويتسجل الحضور، ويترفع التسجيل للمراجعة. (لو عايزة تخرجي من الغرفة بس، اضغطي «رجوع».)</DialogDescription></DialogHeader>
-          <DialogFooter><Button variant="destructive" size="lg2" onClick={end} disabled={busy}>نعم، إنهاء</Button><Button variant="secondary" size="lg2" onClick={() => setAskEnd(false)}>رجوع</Button></DialogFooter>
+          <DialogFooter><Button variant="destructive" size="lg2" onClick={end} disabled={busy}>{busy ? <><Loader2 className="animate-spin" /> جارٍ الإنهاء…</> : "نعم، إنهاء"}</Button><Button variant="secondary" size="lg2" onClick={() => setAskEnd(false)} disabled={busy}>رجوع</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -222,6 +231,7 @@ export default function TeacherLive() {
 function Slots({ state, admin, onChange }: { state?: LiveState; admin: boolean; onChange: () => void }) {
   const [day, setDay] = useState(2), [time, setTime] = useState("17:00"), [minutes, setMinutes] = useState(60), [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState("");
   const slots = state?.slots ?? [];
   if (!admin && !slots.length) return null;
   const add = async () => {
@@ -230,7 +240,8 @@ function Slots({ state, admin, onChange }: { state?: LiveState; admin: boolean; 
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const del = async (id: string) => {
-    try { await api("liveSlotDelete", { slot_id: id }); toast.success("اتحذف الموعد"); invalidate("liveState"); onChange(); } catch (e) { toast.error((e as Error).message); }
+    setDeleting(id);
+    try { await api("liveSlotDelete", { slot_id: id }); toast.success("اتحذف الموعد"); invalidate("liveState"); onChange(); } catch (e) { toast.error((e as Error).message); } finally { setDeleting(""); }
   };
   return (
     <section className="rounded-[24px] border bg-card p-4 shadow-soft">
@@ -240,7 +251,7 @@ function Slots({ state, admin, onChange }: { state?: LiveState; admin: boolean; 
           {slots.map((s) => (
             <li key={s.slot_id} className="flex items-center gap-2 rounded-2xl bg-secondary/50 p-3">
               <span className="min-w-0 flex-1"><span className="block font-bold">{s.title}</span><span className="block text-sm text-muted-foreground">{fmtSlot(s)} · {s.minutes.toLocaleString("ar-EG")} دقيقة</span></span>
-              {admin && <button type="button" onClick={() => del(s.slot_id)} aria-label={`حذف موعد ${s.title}`} className="grid size-10 place-items-center rounded-xl text-destructive hover:bg-destructive/10"><Trash2 className="size-5" /></button>}
+              {admin && <button type="button" onClick={() => del(s.slot_id)} disabled={!!deleting} aria-label={`حذف موعد ${s.title}`} className="grid size-10 place-items-center rounded-xl text-destructive hover:bg-destructive/10 disabled:opacity-60">{deleting === s.slot_id ? <Loader2 className="size-5 animate-spin" /> : <Trash2 className="size-5" />}</button>}
             </li>
           ))}
         </ul>
@@ -252,7 +263,7 @@ function Slots({ state, admin, onChange }: { state?: LiveState; admin: boolean; 
             <select id="slot-day" value={day} onChange={(e) => setDay(Number(e.target.value))} className="mt-1 h-11 w-full rounded-xl border bg-background px-3">{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></div>
           <div><Label htmlFor="slot-time">الساعة</Label><Input id="slot-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="mt-1 h-11 rounded-xl" /></div>
           <div><Label htmlFor="slot-min">المدة (دقيقة)</Label><Input id="slot-min" type="number" min={15} max={240} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="mt-1 h-11 w-28 rounded-xl" /></div>
-          <Button size="lg2" onClick={add} disabled={busy || !title.trim()}>إضافة موعد</Button>
+          <Button size="lg2" onClick={add} disabled={busy || !title.trim()}>{busy && <Loader2 className="animate-spin" />} إضافة موعد</Button>
         </div>
       )}
     </section>
@@ -273,8 +284,10 @@ function Recent({ state, openId }: { state?: LiveState; openId?: string }) {
 function RecentItem({ l, open: initial }: { l: NonNullable<LiveState["recent"]>[number]; open: boolean }) {
   const [open, setOpen] = useState(initial);
   const att = useApi<LiveAttendRow[]>("liveAttendance", { live_id: l.live_id }, { enabled: open });
+  const [saving, setSaving] = useState("");
   const set = async (r: LiveAttendRow, status: AttendStatus) => {
-    try { await api("liveSetAttend", { live_id: l.live_id, user_id: r.user_id, status }); att.reload(); invalidate("liveState"); } catch (e) { toast.error((e as Error).message); }
+    setSaving(r.user_id);
+    try { await api("liveSetAttend", { live_id: l.live_id, user_id: r.user_id, status }); att.reload(); invalidate("liveState"); } catch (e) { toast.error((e as Error).message); } finally { setSaving(""); }
   };
   return (
     <li className="rounded-2xl bg-secondary/40">
@@ -291,7 +304,8 @@ function RecentItem({ l, open: initial }: { l: NonNullable<LiveState["recent"]>[
                 <li key={r.user_id} className="flex flex-wrap items-center gap-2 rounded-xl bg-card p-2">
                   <span className="text-xl">{r.avatar || "🙂"}</span>
                   <span className="min-w-0 flex-1 font-bold">{r.name}<span className="ms-2 text-xs font-normal text-muted-foreground">{r.seconds ? fmtMinutes(r.seconds) : ""}</span></span>
-                  <select aria-label={`حالة ${r.name}`} value={r.status === "here" ? "present" : r.status} onChange={(e) => set(r, e.target.value as AttendStatus)}
+                  {saving === r.user_id && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="جارٍ الحفظ" />}
+                  <select aria-label={`حالة ${r.name}`} value={r.status === "here" ? "present" : r.status} disabled={saving === r.user_id} onChange={(e) => set(r, e.target.value as AttendStatus)}
                     className={cn("h-9 rounded-lg border-0 px-2 text-sm font-bold", ST[r.status].tone)}>
                     {(["present", "partial", "absent"] as const).map((s) => <option key={s} value={s}>{ST[s].label}</option>)}
                   </select>

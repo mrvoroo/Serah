@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/use-api";
 import { Icon3D } from "@/components/icon3d";
 import { KidBuddy } from "@/components/kid-buddy";
 import { JitsiRoom } from "@/components/live/jitsi-room";
+import { LiveStage } from "@/components/live/live-stage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtSlot, nextSlot, type LiveRoom, type LiveState } from "@/lib/live";
 import { g } from "@/lib/kid-text";
@@ -46,13 +47,11 @@ export default function KidLive() {
 
       {room ? (
         <section className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 rounded-[20px] bg-card p-3 shadow-soft">
-            <span className="flex items-center gap-2 font-bold text-red-600"><span className="size-2.5 animate-pulse rounded-full bg-red-600" /> مباشر</span>
-            <span className="min-w-0 flex-1 truncate font-heading font-extrabold">{room.title}</span>
-            <button type="button" onClick={leave} aria-label="خروج من المحاضرة" className="rounded-xl px-3 py-2 text-sm font-bold text-destructive hover:bg-destructive/10">خروج</button>
-          </div>
           <p className="rounded-2xl bg-secondary/60 p-3 text-sm leading-7">🤫 المايك مقفول. لو عندك سؤال {g("اضغط", "اضغطي")} ✋ «رفع اليد»، ولما المعلمة تسمح لك تقدر تفتح المايك وتتكلم.</p>
-          <JitsiRoom room={room} teacher={false} className="h-[calc(100svh-25rem)] min-h-[340px] sm:h-[70dvh] sm:min-h-[420px]" onJoined={onJoined} onLeft={() => { leave(); setEnded(true); }} />
+          <LiveStage title={room.title} onLeave={leave}>
+            {(full) => <JitsiRoom room={room} teacher={false} className={full ? "h-auto min-h-0 flex-1 rounded-none shadow-none" : "h-[calc(100svh-25rem)] min-h-[340px] sm:h-[70dvh] sm:min-h-[420px]"}
+              onJoined={onJoined} onLeft={() => { leave(); setEnded(true); }} />}
+          </LiveStage>
         </section>
       ) : data?.live ? (
         <section className="relative overflow-hidden rounded-[32px] bg-hero p-6 text-center text-white shadow-soft">
