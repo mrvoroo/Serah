@@ -65,7 +65,7 @@ test("الحذف: المعلمة تحذف المسودة فقط، والأدمن
   await page.goto("/Serah/teacher/lectures/");
   await expect(page.getByRole("button", { name: "حذف قصة يوسف" })).toHaveCount(0);
   await page.getByRole("button", { name: "حذف قصة نوح" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "حذف" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "نعم، احذفي" }).click();
   await expect.poll(() => calls.find((c) => c.action === "deleteLecture")).toMatchObject({ lecture_id: "L1" });
   await expect(page.getByText("قصة نوح", { exact: true })).toHaveCount(0);
 

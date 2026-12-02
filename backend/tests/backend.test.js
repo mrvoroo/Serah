@@ -1556,6 +1556,48 @@ test('تسجيل المحاضرة من السيرفر: توقيع بالسر، �
   assert.strictEqual(t.call('recUpload', sign('recUpload', st.data.live_id)).data.done, true);
 });
 
+test('أزرار التسجيل (ابدئي/إيقاف مؤقت/استكمال/إنهاء)، والمسجّل يتبعها، والأدمن تختار الفصل، وتنبيه طفل متأخر', () => {
+  const t = setup();
+  const SEC = 'jsecret-0123456789-0123456789-abc';
+  t.props.JITSI_DOMAIN = 'live.example.com'; t.props.JITSI_SECRET = SEC; t.props.REC_SERVER = '1'; t.props.FOLDER_audio = 'fa';
+  t.sheets.Classes.appendRow(['C2', 'فصل الزهور', 'T9', 'OTHER1', 'x']);
+  t.sheets.Users.appendRow(['S9', 'student', 'ريم', 'C2', '', t.g.hashPin_('9999'), '', '', '', true, 'x']);
+  const sign = (action, live_id = '', ts = Math.floor(Date.now() / 1000)) => ({ ts, live_id, sig: crypto.createHmac('sha256', SEC).update(action + ':' + ts + ':' + live_id).digest('hex') });
+  const adm = t.login({ name: 'المعلمة', pin: '482615' }), tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
+  // الأدمن تبدأ محاضرة لفصل تاني من غير تسجيل؛ المعلمة العادية ما تقدرش تختار فصل غير فصلها
+  const st = t.call('liveStart', { title: 'تجويد', class_id: 'C2', rec: false }, adm);
+  assert.ok(st.ok, JSON.stringify(st)); assert.strictEqual(st.data.rec_state, 'none');
+  const s0 = t.call('liveState', { class_id: 'C2' }, adm).data;
+  assert.strictEqual(s0.class_name, 'فصل الزهور'); assert.strictEqual(s0.live.title, 'تجويد'); assert.strictEqual(s0.live.rec_state, 'none');
+  assert.strictEqual(t.call('liveState', { class_id: 'C2' }, tch).data.live, null, 'teacher stays on her own class');
+  assert.strictEqual(t.call('recRooms', sign('recRooms')).data.rooms.length, 0, 'recorder waits for «ابدئي التسجيل»');
+  const id = st.data.live_id, op = (o) => t.call('liveRec', { live_id: id, op: o }, adm);
+  assert.strictEqual(op('pause').data.rec_state, 'none', 'pause before start does nothing');
+  assert.strictEqual(op('start').data.rec_state, 'on');
+  assert.strictEqual(t.call('recRooms', sign('recRooms')).data.rooms[0].paused, false);
+  assert.strictEqual(op('pause').data.rec_state, 'paused');
+  assert.strictEqual(t.call('recRooms', sign('recRooms')).data.rooms[0].paused, true);
+  assert.strictEqual(t.call('recBeat', sign('recBeat', id)).data.paused, true);
+  assert.strictEqual(op('resume').data.rec_state, 'on');
+  assert.ok(!t.call('recDone', { ...sign('recDone', id), file_id: 'r1', duration_sec: 60 }).ok, 'no draft while still recording');
+  assert.strictEqual(op('stop').data.rec_state, 'done');
+  assert.strictEqual(t.call('recBeat', sign('recBeat', id)).data.live, false, 'recorder stops and uploads');
+  assert.strictEqual(t.call('recRooms', sign('recRooms')).data.rooms.length, 0);
+  assert.strictEqual(op('start').error, 'التسجيل خلص خلاص، وهيوصل كمسودة');
+  // التسجيل يبقى مسودة والمحاضرة لسه شغالة
+  const d = t.call('recDone', { ...sign('recDone', id), file_id: 'r1', duration_sec: 60 });
+  assert.ok(d.ok, JSON.stringify(d));
+  assert.strictEqual(t.g.rows_('LiveSessions').find(s => s.live_id === id).status, 'live');
+  assert.strictEqual(t.g.rows_('Lectures').find(l => l.lecture_id === d.data.lecture_id).class_id, 'C2');
+  // تنبيه طفل: من الفصل بس، ومرة كل دقيقتين
+  assert.strictEqual(t.call('liveNudge', { live_id: id, user_id: 'S1' }, adm).error, 'الطفل غير موجود');
+  t.sheets.PushSubs.appendRow(['P9', 'S9', 'https://push.example/x', 'x', 'x', 'x', 'dev12345']);
+  const n = t.call('liveNudge', { live_id: id, user_id: 'S9' }, adm);
+  assert.ok(n.ok, JSON.stringify(n)); assert.strictEqual(n.data.sent, true);
+  assert.match(t.call('liveNudge', { live_id: id, user_id: 'S9' }, adm).error, /دقيقتين/);
+  assert.ok(!t.call('liveRec', { live_id: id, op: 'start' }, t.login({ class_code: 'OTHER1', user_id: 'S9', pin: '9999' })).ok, 'kids cannot control recording');
+});
+
 test('المحاضرات المباشرة: تنتهي تلقائيًا بعد ٤ ساعات، وفصل آخر لا يرى الغرفة', () => {
   const t = setup();
   t.props.JITSI_DOMAIN = 'live.example.com'; t.props.JITSI_SECRET = 'jsecret-0123456789-0123456789-abc';

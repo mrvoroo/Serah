@@ -50,7 +50,7 @@ export function LiveStage({ title, onLeave, leaveLabel = "خروج", actions, ch
     full ? "bg-white/10 text-white hover:bg-white/20" : "bg-secondary hover:bg-secondary/70");
   return (
     <div ref={ref} data-testid="live-stage" data-full={full ? "1" : undefined}
-      className={cn("flex flex-col gap-2", full && "fixed inset-0 z-[60] h-[100dvh] w-screen gap-0 bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]")}>
+      className={cn("group/stage flex flex-col gap-2", full &&"fixed inset-0 z-[60] h-[100dvh] w-screen gap-0 bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]")}>
       <div className={cn("flex items-center gap-2 rounded-[20px] bg-card p-2 shadow-soft", full && "rounded-none bg-black px-2 py-1.5 text-white shadow-none")}>
         <span className="flex shrink-0 items-center gap-1.5 ps-1 text-sm font-bold text-red-500"><span className="size-2.5 animate-pulse rounded-full bg-red-600" /><span className="hidden sm:inline">مباشر</span></span>
         <span className="min-w-0 flex-1 truncate font-heading font-extrabold">{title}</span>

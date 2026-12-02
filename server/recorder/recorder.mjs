@@ -11,7 +11,8 @@ import { execFileSync } from "node:child_process";
 
 const cfg = JSON.parse(fs.readFileSync(process.env.REC_CONFIG || "/config/recorder.json", "utf8")); // { api, secret }
 const DATA = process.env.REC_DATA || "/data";
-const POLL_MS = 15000, BEAT_MS = 30000;
+// وقت المحاضرة بنسأل كل ٦ ثواني (عشان «إيقاف مؤقت» من المعلمة يتنفذ بسرعة)، ومن غير محاضرات كل ١٥
+const POLL_MS = 15000, POLL_ACTIVE_MS = 6000, BEAT_MS = 30000;
 fs.mkdirSync(DATA, { recursive: true });
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +43,7 @@ async function startRecording(r, domain) {
   const dir = dirOf(r.live_id); fs.mkdirSync(dir, { recursive: true });
   const meta = { live_id: r.live_id, title: r.title, started_at: r.started_at };
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
-  const s = { id: r.live_id, dir, r, domain, page: null, ctx: null, seg: 0, stopping: false, lastBeat: 0, joinedAt: 0 };
+  const s = { id: r.live_id, dir, r, domain, page: null, ctx: null, seg: 0, stopping: false, lastBeat: 0, joinedAt: 0, paused: !!r.paused, isPaused: false };
   active.set(r.live_id, s);
   await join(s);
 }
@@ -84,10 +85,12 @@ async function joinRoom(s) {
       await window.recChunk(btoa(bin));
     };
     mr.start(5000); ac.resume();
-    window.__recStop = () => new Promise((res) => { mr.onstop = () => setTimeout(res, 300); mr.stop(); });
+    window.__recStop = () => new Promise((res) => { mr.onstop = () => setTimeout(res, 300); if (mr.state === "inactive") res(); else mr.stop(); });
+    // إيقاف مؤقت من المعلمة: الوقت ده ما يتسجلش خالص (ولا يتحسب في مدة التسجيل)
+    window.__recPause = (on) => { try { if (on && mr.state === "recording") mr.pause(); else if (!on && mr.state === "paused") mr.resume(); } catch (e) { console.log("pause", e); } return mr.state === "paused"; };
     window.__recAlive = () => { try { return APP.conference.isJoined(); } catch { return false; } };
   });
-  s.joinedAt = Date.now();
+  s.joinedAt = Date.now(); s.isPaused = false;
   log("recording", s.id, "segment", s.seg);
 }
 
@@ -103,6 +106,9 @@ async function tick(s) {
   let alive = false;
   try { alive = await s.page.evaluate(() => window.__recAlive && window.__recAlive()); } catch { alive = false; }
   if (!alive) { log("rejoin", s.id); await leave(s); try { await join(s); } catch (e) { log("rejoin failed", s.id, e.message); } }
+  if (s.page && s.paused !== s.isPaused) {
+    try { s.isPaused = await s.page.evaluate((on) => window.__recPause(on), s.paused); log(s.isPaused ? "paused" : "resumed", s.id); } catch (e) { log("pause failed", s.id, e.message); }
+  }
   if (Date.now() - s.lastBeat > BEAT_MS) {
     s.lastBeat = Date.now();
     try { const b = await call("recBeat", s.id); if (!b.live) await finish(s); } catch (e) { log("beat", s.id, e.message); }
@@ -171,7 +177,7 @@ async function poll() {
   const r = await call("recRooms");
   liveIds = new Set(r.rooms.map((x) => x.live_id));
   for (const room of r.rooms) {
-    if (active.has(room.live_id)) continue;
+    if (active.has(room.live_id)) { active.get(room.live_id).paused = !!room.paused; continue; }
     // محاضرة كانت شغالة قبل إعادة التشغيل: نكمل تسجيلها بجزء جديد
     startRecording(room, r.domain).catch((e) => { log("start failed", room.live_id, e.message); const s = active.get(room.live_id); if (s) leave(s).then(() => active.delete(room.live_id)); });
   }
@@ -184,5 +190,5 @@ for (;;) {
   try { await poll(); } catch (e) { log("poll", e.message); }
   for (const s of [...active.values()]) await tick(s).catch((e) => log("tick", s.id, e.message));
   if (n++ % 8 === 0) await retryPending().catch((e) => log("pending", e.message));
-  await sleep(POLL_MS);
+  await sleep(active.size ? POLL_ACTIVE_MS : POLL_MS);
 }

@@ -2,11 +2,13 @@
 import { api } from "@/lib/api";
 
 // المحاضرات المباشرة (المرحلة 9): أنواع البيانات، والمواعيد الأسبوعية، وتسجيل صوت المعلمة مع الرفع أثناء المحاضرة
-export type LiveInfo = { live_id: string; title: string; status: "live" | "ended"; started_at: string; ended_at: string; lecture_id: string; teacher: string; present?: number; partial?: number };
+// حالة التسجيل من السيرفر: none = لسه ما بدأش، on = شغال، paused = متوقف مؤقتًا، done = خلص وبيترفع مسودة
+export type RecState = "none" | "on" | "paused" | "done";
+export type LiveInfo = { live_id: string; title: string; status: "live" | "ended"; started_at: string; ended_at: string; lecture_id: string; teacher: string; present?: number; partial?: number; rec_state?: RecState };
 export type LiveSlot = { slot_id: string; title: string; week_min: number; minutes: number; tz?: string };
 // serverRec: التسجيل بيتعمل من سيرفر المحاضرات (مش من جهاز المعلمة)، و recOn: المسجّل شغال دلوقتي في المحاضرة الجارية
-export type LiveState = { ready: boolean; domain: string; live: LiveInfo | null; slots: LiveSlot[]; recent?: LiveInfo[]; mine?: number; serverRec?: boolean; recOn?: boolean };
-export type LiveRoom = { live_id: string; domain: string; room: string; jwt: string; title: string; started_at: string; fresh?: boolean; mine?: boolean };
+export type LiveState = { ready: boolean; domain: string; live: LiveInfo | null; slots: LiveSlot[]; recent?: LiveInfo[]; mine?: number; serverRec?: boolean; recOn?: boolean; class_id?: string; class_name?: string };
+export type LiveRoom = { live_id: string; domain: string; room: string; jwt: string; title: string; started_at: string; fresh?: boolean; mine?: boolean; rec_state?: RecState };
 export type AttendStatus = "present" | "partial" | "absent" | "here";
 export type LiveAttendRow = { user_id: string; name: string; avatar: string; seconds: number; status: AttendStatus; override: boolean };
 

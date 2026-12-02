@@ -36,7 +36,7 @@ const SCHEMA = {
   // week_min = الدقيقة من بداية الأسبوع بالتوقيت المحلي لمنطقة tz (لا يتغير مع التوقيت الصيفي)
   LiveSlots:    ['slot_id', 'class_id', 'title', 'week_min', 'minutes', 'created_by', 'created_at', 'tz'],
   // teacher_seen: آخر نبضة من صفحة المعلمة (لإنهاء المحاضرة المنسية)
-  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen', 'rec_at'],
+  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen', 'rec_at', 'rec_state'],
   LiveAttend:   ['key', 'live_id', 'user_id', 'first_at', 'last_at', 'seconds', 'status', 'points', 'override'],
   ProphetContent:['item_id', 'prophet_id', 'kind', 'title', 'body', 'file_id', 'url', 'sort', 'visible', 'approved', 'created_by', 'created_at'],
   // محتوى الصلاة من الأدمن: روابط فيديوهات يوتيوب لأماكن ثابتة (key = how:<id> أو vid:<id>)، وأذكار إضافية للأطفال
@@ -2325,6 +2325,7 @@ Object.assign(POLICY, {
   liveStart: { min: 'teacher', write: 1, audit: 1 }, liveEnd: { min: 'teacher', write: 1, audit: 1 }, liveAttach: { min: 'teacher', write: 1, audit: 1 },
   liveAttendance: { min: 'teacher' }, liveSetAttend: { min: 'teacher', write: 1, audit: 1 },
   liveSlotSave: { min: 'admin', write: 1, audit: 1 }, liveSlotDelete: { min: 'admin', write: 1, audit: 1 },
+  liveRec: { min: 'teacher', write: 1, audit: 1 }, liveNudge: { min: 'teacher', write: 1 },
   // مسجّل سيرفر المحاضرات: بدون حساب، بتوقيع بالسر المشترك (recAuth_)
   recRooms: { min: null }, recBeat: { min: null }, recUpload: { min: null }, recDone: { min: null }
 });
@@ -2335,6 +2336,9 @@ function liveOut_(s, users) {
   const u = users && users[s.started_by];
   return { live_id: s.live_id, title: s.title, status: s.status, started_at: s.started_at, ended_at: s.ended_at || '', lecture_id: s.lecture_id || '', teacher: u ? teacherTitle_(u) : '' };
 }
+// حالة التسجيل من السيرفر: none = لسه ما بدأش، on = شغال، paused = متوقف مؤقتًا، done = خلص (بيترفع مسودة)
+// (محاضرات قديمة من غير القيمة دي = شغال، زي ما كانت)
+function recState_(s) { const v = String(s.rec_state || ''); return ['none', 'on', 'paused', 'done'].indexOf(v) >= 0 ? v : 'on'; }
 function slotOut_(s) { return { slot_id: s.slot_id, title: s.title, week_min: Number(s.week_min), minutes: Number(s.minutes) || 60, tz: s.tz || 'Asia/Riyadh' }; }
 function cleanTz_(v) { const t = String(v || ''); return /^[A-Za-z]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(t) && t.length <= 40 ? t : 'Asia/Riyadh'; }
 function ownLive_(me, p) {
@@ -2398,11 +2402,13 @@ Object.assign(ACTIONS, {
   liveState: (p, me) => {
     const c = cls_(me, p), users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
     const live = liveNow_(c);
+    const klass = rows_('Classes').find(x => x.class_id === c);
     const out = { ready: !!(liveCfg_() && prop_('JITSI_SECRET')), domain: liveCfg_(), live: live ? liveOut_(live, users) : null, serverRec: prop_('REC_SERVER') === '1',
+      class_id: c, class_name: klass ? String(klass.name || '') : '',
       slots: rows_('LiveSlots').filter(s => s.class_id === c).map(slotOut_).sort((a, b) => a.week_min - b.week_min) };
     if (RANK[me.role] >= RANK.teacher) {
       // التسجيل من السيرفر شغال لو المسجّل بعت نبضة في آخر دقيقتين
-      if (live) out.recOn = !!live.rec_at && Date.now() - new Date(live.rec_at).getTime() < 120000;
+      if (live) { out.recOn = !!live.rec_at && Date.now() - new Date(live.rec_at).getTime() < 120000; out.live.rec_state = recState_(live); }
       const att = rows_('LiveAttend');
       out.recent = rows_('LiveSessions').filter(s => s.class_id === c && s.status === 'ended').sort((a, b) => String(b.started_at).localeCompare(String(a.started_at))).slice(0, 20)
         .map(s => Object.assign(liveOut_(s, users), { present: att.filter(a => a.live_id === s.live_id && a.status === 'present').length, partial: att.filter(a => a.live_id === s.live_id && a.status === 'partial').length }));
@@ -2424,10 +2430,11 @@ Object.assign(ACTIONS, {
       const title = String(p.title || '').trim().slice(0, 120) || 'محاضرة مباشرة';
       const room = 'muntaha' + Utilities.getUuid().replace(/-/g, '').slice(0, 20);
       props_().setProperty('LIVE_ON', '1');
-      return { s: append_('LiveSessions', { live_id: id_('V'), class_id: c, title, room, status: 'live', started_at: now_(), ended_at: '', started_by: me.user_id, lecture_id: '', teacher_seen: now_() }), fresh: true };
+      // التسجيل من السيرفر: يبدأ مع المحاضرة لو المعلمة اختارت كده (rec)، وإلا تبدأه بزرار
+      return { s: append_('LiveSessions', { live_id: id_('V'), class_id: c, title, room, status: 'live', started_at: now_(), ended_at: '', started_by: me.user_id, lecture_id: '', teacher_seen: now_(), rec_state: p.rec === false ? 'none' : 'on' }), fresh: true };
     });
     if (res.fresh) pushClassNow_(c, { kind: 'live', title: 'المحاضرة بدأت الآن 🎙️', body: res.s.title + ' — اضغط للدخول', url: '/kid/live/' });
-    return { live_id: res.s.live_id, domain: liveCfg_(), room: res.s.room, jwt: jitsiJwt_(res.s.room, me), title: res.s.title, fresh: res.fresh, started_at: res.s.started_at, mine: res.s.started_by === me.user_id };
+    return { live_id: res.s.live_id, domain: liveCfg_(), room: res.s.room, jwt: jitsiJwt_(res.s.room, me), title: res.s.title, fresh: res.fresh, started_at: res.s.started_at, mine: res.s.started_by === me.user_id, rec_state: recState_(res.s) };
   },
 
   // دخول الغرفة: أطفال الفصل ومعلماته فقط، وأثناء المحاضرة فقط
@@ -2438,7 +2445,40 @@ Object.assign(ACTIONS, {
       rate_('lj:' + me.user_id, 30, 3600);
       if (!att_(s.live_id, me.user_id)) withLock_(() => { if (!att_(s.live_id, me.user_id)) append_('LiveAttend', { key: s.live_id + ':' + me.user_id, live_id: s.live_id, user_id: me.user_id, first_at: now_(), last_at: now_(), seconds: 0, status: '', points: 0, override: '' }); });
     }
-    return { live_id: s.live_id, domain: liveCfg_(), room: s.room, jwt: jitsiJwt_(s.room, me), title: s.title, started_at: s.started_at, mine: s.started_by === me.user_id };
+    const out = { live_id: s.live_id, domain: liveCfg_(), room: s.room, jwt: jitsiJwt_(s.room, me), title: s.title, started_at: s.started_at, mine: s.started_by === me.user_id };
+    if (me.role !== 'student') out.rec_state = recState_(s);
+    return out;
+  },
+
+  // أزرار التسجيل للمعلمة: ابدئي / إيقاف مؤقت / استكمال / إنهاء التسجيل (المسجّل على السيرفر بيتبع الحالة خلال ثواني)
+  // تسجيل واحد لكل محاضرة: بعد «إنهاء التسجيل» بيترفع مسودة والمحاضرة نفسها تكمل عادي
+  liveRec: (p, me) => {
+    const next = { start: 'on', pause: 'paused', resume: 'on', stop: 'done' }[String(p.op || '')];
+    if (!next) throw new Error('عملية غير معروفة');
+    return withLock_(() => {
+      const s = ownLive_(me, p), cur = recState_(s);
+      if (s.status !== 'live') throw new Error('المحاضرة انتهت');
+      if (cur === 'done') throw new Error('التسجيل خلص خلاص، وهيوصل كمسودة');
+      if (p.op === 'start' && cur !== 'none' || p.op === 'pause' && cur !== 'on' || p.op === 'resume' && cur !== 'paused' || p.op === 'stop' && cur === 'none') return { rec_state: cur };
+      update_('LiveSessions', 'live_id', s.live_id, { rec_state: next });
+      return { rec_state: next };
+    });
+  },
+
+  // تنبيه طفل متأخر بإشعار «ادخل المحاضرة» (زرار واحد جنب اسمه)
+  liveNudge: (p, me) => {
+    const s = ownLive_(me, p);
+    if (s.status !== 'live') throw new Error('المحاضرة انتهت');
+    const kid = rows_('Users').find(u => u.user_id === String(p.user_id || '') && u.class_id === s.class_id && u.role === 'student' && !inactive_(u));
+    if (!kid) throw new Error('الطفل غير موجود');
+    try { rate_('ln:' + s.live_id + ':' + kid.user_id, 1, 120); } catch (e) { throw new Error('التنبيه اتبعت من شوية، جربي تاني بعد دقيقتين'); } // مرة كل دقيقتين لنفس الطفل
+    rate_('lnt:' + me.user_id, 60, 3600);
+    const subs = rows_('PushSubs').filter(x => x.user_id === kid.user_id);
+    if (!subs.length) return { sent: false }; // الطفل ما فعّلش الإشعارات
+    const girl = String(kid.gender || '') === 'f', first = String(kid.name || '').split(' ')[0];
+    const item = { kind: 'live', title: (first ? first + '، ' : '') + 'المحاضرة شغالة دلوقتي 🎙️', body: s.title + ' — ' + (girl ? 'ادخلي' : 'ادخل') + ' بسرعة، المعلمة مستنياك', url: '/kid/live/' };
+    try { subs.forEach(x => queuePush_(x.sub_id, item)); UrlFetchApp.fetchAll(subs.map(x => pushRequest_(x.endpoint))); } catch (e) { console.error(e); }
+    return { sent: true };
   },
 
   // نبضة حضور كل دقيقة تقريبًا: تضيف الوقت الفعلي منذ النبضة السابقة (بحد ٩٠ ثانية حتى لا يُحسب الانقطاع)
@@ -3896,7 +3936,7 @@ function recAuth_(action, p) {
   let diff = got.length ^ sig.length;
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ got.charCodeAt(i % Math.max(1, got.length));
   if (diff) throw new Error('غير مصرح');
-  rate_('rec:' + action, 400, 3600);
+  rate_('rec:' + action, 1200, 3600); // المسجّل بيسأل كل ٦ ثواني وقت المحاضرة (عشان الإيقاف المؤقت يتنفذ بسرعة)
 }
 function recLive_(p) {
   const s = rows_('LiveSessions').find(x => x.live_id === String(p.live_id || ''));
@@ -3909,15 +3949,17 @@ Object.assign(ACTIONS, {
   // المحاضرات الجارية الآن (لكل الفصول) + توكن دخول للمسجّل (مشارك عادي من غير صلاحيات)
   recRooms: (p) => {
     recAuth_('recRooms', p);
-    return { domain: liveCfg_(), rooms: rows_('LiveSessions').filter(s => s.status === 'live')
-      .map(s => ({ live_id: s.live_id, room: s.room, title: s.title, started_at: s.started_at, jwt: jitsiJwt_(s.room, { role: 'student' }, REC_ID) })) };
+    // بس المحاضرات اللي التسجيل فيها شغال أو متوقف مؤقتًا (paused = المسجّل يفضل جوه ويوقف التسجيل)
+    return { domain: liveCfg_(), rooms: rows_('LiveSessions').filter(s => s.status === 'live' && ['on', 'paused'].indexOf(recState_(s)) >= 0)
+      .map(s => ({ live_id: s.live_id, room: s.room, title: s.title, started_at: s.started_at, paused: recState_(s) === 'paused', jwt: jitsiJwt_(s.room, { role: 'student' }, REC_ID) })) };
   },
   // المسجّل شغال (المعلمة تشوف «التسجيل شغال من السيرفر»)
   recBeat: (p) => {
     recAuth_('recBeat', p);
     const s = recLive_(p);
-    if (s.status === 'live') update_('LiveSessions', 'live_id', s.live_id, { rec_at: now_() });
-    return { live: s.status === 'live' };
+    const rec = s.status === 'live' && ['on', 'paused'].indexOf(recState_(s)) >= 0;
+    if (rec) update_('LiveSessions', 'live_id', s.live_id, { rec_at: now_() });
+    return { live: rec, paused: recState_(s) === 'paused' }; // live=false: المسجّل يقفل التسجيل ويرفعه
   },
   // رابط رفع مباشر لدرايف (فولدر التسجيلات) بعد انتهاء المحاضرة
   recUpload: (p) => {
@@ -3936,7 +3978,7 @@ Object.assign(ACTIONS, {
   recDone: (p) => {
     recAuth_('recDone', p);
     const s = recLive_(p);
-    if (s.status !== 'ended') throw new Error('المحاضرة لم تنتهِ بعد');
+    if (s.status !== 'ended' && recState_(s) !== 'done') throw new Error('المحاضرة لم تنتهِ بعد');
     if (s.lecture_id) return { lecture_id: s.lecture_id };
     return { lecture_id: liveLecture_(s, { user_id: s.started_by }, p.file_id, p.duration_sec) };
   }
