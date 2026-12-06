@@ -2342,6 +2342,59 @@ test('تجربة البوت: «محاضرة جديدة» تلغي علامة ا�
   send(2, { voice: { file_id: 'v2', duration: 60, file_size: 1000 } });
   assert.ok(!t.tg.some(x => /تسجيل تجريبي/.test(x.text || '')), 'stopped');
 });
+test('رسائل المنتهى: المطوّر يبعت للكل وللدور وللفصل وللشخص، والأدمن لفصلها بس، و{الاسم} يتبدل، والقراءة، والرد على الاقتراح', () => {
+  const t = setup();
+  t.sheets.Classes.appendRow(['C2', 'فصل الزهور', 'T9', 'OTHER1', 'x']);
+  t.sheets.Users.appendRow(['S9', 'student', 'ريم أحمد', 'C2', '', t.g.hashPin_('9999'), '', '', '', true, 'x']);
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' }), tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
+  const kid = t.login({ user_id: 'S1', pin: '1111' }), k9 = t.login({ class_code: 'OTHER1', user_id: 'S9', pin: '9999' });
+  assert.ok(!t.call('sendMessage', { audience: 'all', body: 'x' }, tch).ok, 'teachers cannot send');
+  assert.ok(!t.call('sendMessage', { audience: 'all', body: 'x' }, adm).ok, 'admin cannot broadcast to all');
+  assert.ok(!t.call('sendMessage', { audience: 'class', class_id: 'C2', body: 'x' }, adm).ok, 'admin only her class');
+  assert.ok(t.call('sendMessage', { audience: 'student', body: 'ما شاء الله يا {الاسم} 🌟' }, sa).ok);
+  const i9 = t.call('inbox', {}, k9).data;
+  assert.strictEqual(i9.unread, 1); assert.strictEqual(i9.messages[0].body, 'ما شاء الله يا ريم 🌟'); assert.strictEqual(i9.messages[0].popup, true);
+  assert.strictEqual(t.call('inbox', {}, tch).data.unread, 0, 'teachers are not students');
+  assert.ok(t.call('sendMessage', { audience: 'class', body: 'لفصل البراعم', popup: false }, adm).ok);
+  assert.strictEqual(t.call('inbox', {}, kid).data.unread, 2);
+  assert.strictEqual(t.call('inbox', {}, k9).data.unread, 1, 'other class does not get it');
+  assert.ok(t.call('sendMessage', { audience: 'teacher', body: 'يا {الاسم}' }, sa).ok);
+  assert.match(t.call('inbox', {}, tch).data.messages[0].body, /^يا أ. /);
+  // القراءة
+  const ids = t.call('inbox', {}, kid).data.messages.map(m => m.msg_id);
+  assert.ok(t.call('msgRead', { ids }, kid).ok);
+  assert.strictEqual(t.call('inbox', {}, kid).data.unread, 0);
+  const sent = t.call('sentMessages', {}, sa).data;
+  assert.ok(sent.some(m => m.body.startsWith('ما شاء الله') && m.seen >= 0 && m.total >= 2));
+  // الرد على اقتراح: تحت الاقتراح + رسالة خاصة لصاحبه
+  assert.ok(t.call('suggest', { text: 'عايز لعبة جديدة' }, kid).ok);
+  const sg = t.call('suggestions', {}, sa).data.find(x => x.text === 'عايز لعبة جديدة');
+  assert.ok(!t.call('suggestReply', { id: sg.id, text: 'حاضر' }, tch).ok, 'teacher cannot reply');
+  assert.ok(t.call('suggestReply', { id: sg.id, text: 'حاضر يا بطل، قريب إن شاء الله' }, sa).ok);
+  assert.strictEqual(t.call('suggestions', {}, sa).data.find(x => x.id === sg.id).reply, 'حاضر يا بطل، قريب إن شاء الله');
+  const mine = t.call('mySuggestions', {}, kid).data[0];
+  assert.strictEqual(mine.reply, 'حاضر يا بطل، قريب إن شاء الله');
+  const inb = t.call('inbox', {}, kid).data;
+  assert.strictEqual(inb.unread, 1); assert.strictEqual(inb.messages[0].kind, 'reply'); assert.strictEqual(inb.messages[0].ref, 'عايز لعبة جديدة');
+  assert.strictEqual(t.call('inbox', {}, k9).data.messages.filter(m => m.kind === 'reply').length, 0, 'reply is private');
+  // الطفل يرد ويبعت للمنتهى، والمطوّر يشوف المحادثة ويرد، والأدمن تشوف محادثات فصلها بس
+  assert.ok(t.call('msgSend', { body: 'شكرًا يا منتهى' }, kid).ok);
+  assert.ok(t.call('msgSend', { body: 'أنا من فصل الزهور' }, k9).ok);
+  const own = t.call('inbox', {}, kid).data.messages[0];
+  assert.strictEqual(own.body, 'شكرًا يا منتهى'); assert.strictEqual(own.mine, true); assert.strictEqual(own.read, true);
+  const cs = t.call('convos', {}, sa).data;
+  assert.strictEqual(cs.unread, 2); assert.strictEqual(cs.convos.length, 2);
+  assert.deepStrictEqual(t.call('convos', {}, adm).data.convos.map(c => c.user_id), ['S1'], 'admin sees her class only');
+  assert.ok(!t.call('convo', { user_id: 'S9' }, adm).ok);
+  const th = t.call('convo', { user_id: 'S1' }, sa).data;
+  assert.ok(th.messages.some(m => m.from_user && m.body === 'شكرًا يا منتهى'));
+  assert.ok(th.messages.some(m => m.kind === 'reply'));
+  assert.strictEqual(t.call('convos', {}, sa).data.unread, 1, 'opening the chat marks it read');
+  assert.ok(t.call('sendMessage', { audience: 'user', user_id: 'S1', body: 'العفو يا {الاسم}' }, sa).ok);
+  assert.strictEqual(t.call('inbox', {}, kid).data.messages[0].body, 'العفو يا يوسف');
+  assert.ok(!t.call('convos', {}, tch).ok, 'teachers do not see chats');
+});
+
 for (const [name, fn] of tests) {
   try { fn(); console.log('✔', name); } catch (e) { failed++; console.log('✘', name, '\n   ', e.message); }
 }

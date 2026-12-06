@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const ROLE: Record<string, string> = { student: "طفل", teacher: "معلمة", admin: "أدمن", superadmin: "المطوّر" };
 
 export default function SuggestionsPage() {
-  const { data, loading, reload } = useApi<(Suggestion & { role?: string; mine?: boolean })[]>("suggestions");
+  const { data, loading, reload } = useApi<(Suggestion & { role?: string; mine?: boolean; reply?: string; reply_by?: string })[]>("suggestions");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const manager = ["admin", "superadmin"].includes(session.user()?.role ?? "");
@@ -44,12 +44,40 @@ export default function SuggestionsPage() {
                   <span>{fmtDate(s.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap leading-relaxed">{s.text}</p>
+                {s.reply ? (
+                  <div className="mt-3 rounded-2xl bg-primary/10 p-3" data-testid="suggestion-reply">
+                    <p className="mb-1 text-xs font-bold text-primary">رد {s.reply_by || "المنتهى"}</p>
+                    <p className="whitespace-pre-wrap leading-7">{s.reply}</p>
+                  </div>
+                ) : manager && !s.mine ? <ReplyBox id={s.id} name={s.name} onDone={() => { invalidate("suggestions"); reload(); }} /> : null}
               </li>
             </BlurFade>
           ))}
           {data?.length === 0 && <p className="rounded-[24px] border bg-card p-6 text-center text-muted-foreground">لا توجد اقتراحات بعد</p>}
         </ul>
       )}
+    </div>
+  );
+}
+
+// الرد على اقتراح (الأدمن والمطوّر): يظهر تحت الاقتراح، ويوصل لصاحبه رسالة خاصة (نافذة + إشعار)
+function ReplyBox({ id, name, onDone }: { id: string; name: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!open) return <Button variant="secondary" size="lg2" className="mt-3" onClick={() => setOpen(true)}>رد على {name || "الاقتراح"}</Button>;
+  const send = async () => {
+    setBusy(true);
+    try { await api("suggestReply", { id, text: text.trim() }); toast.success("الرد وصل 💌"); onDone(); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      <Textarea aria-label={`الرد على ${name}`} value={text} maxLength={1000} rows={2} onChange={(e) => setText(e.target.value)} placeholder="اكتب ردك…" />
+      <div className="flex gap-2">
+        <Button size="lg2" onClick={send} disabled={!text.trim() || busy}>{busy ? <Loader2 className="animate-spin" /> : <Send />} ابعت الرد</Button>
+        <Button variant="secondary" size="lg2" onClick={() => setOpen(false)} disabled={busy}>إلغاء</Button>
+      </div>
     </div>
   );
 }
