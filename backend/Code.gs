@@ -5,7 +5,7 @@
  */
 
 // رقم النسخة: يزيده سكربت النشر (deploy.ps1) تلقائيًا، ويرجع مع ping للتأكد أن الموقع على أحدث نسخة
-const VERSION = 39;
+const VERSION = 40;
 
 /* ============ 1) هيكل الجداول ============ */
 const SCHEMA = {
@@ -3983,5 +3983,52 @@ Object.assign(ACTIONS, {
     if (s.status !== 'ended' && recState_(s) !== 'done') throw new Error('المحاضرة لم تنتهِ بعد');
     if (s.lecture_id) return { lecture_id: s.lecture_id };
     return { lecture_id: liveLecture_(s, { user_id: s.started_by }, p.file_id, p.duration_sec) };
+  }
+});
+
+/* ============ مصادر النجوم (لوحة المعلمة والأدمن والمطوّر) ============
+ * كل نجمة متسجلة في Points بسببها (reason)، فبنصنّف السبب لمصدر واضح ونجمّع لكل طفل في الفصل. */
+const STAR_CATS = [
+  { id: 'games', label: 'الألعاب', re: /^لعبة/ },
+  { id: 'live', label: 'المحاضرات المباشرة', re: /محاضرة مباشرة/ },
+  { id: 'lectures', label: 'سماع المحاضرات', re: /^حضور محاضرة/ },
+  { id: 'quizzes', label: 'الاختبارات', re: /اختبار/ },
+  { id: 'homework', label: 'الواجبات', re: /واجب|اعتماد/ },
+  { id: 'azkar', label: 'الأذكار', re: /^أذكار/ },
+  { id: 'duas', label: 'الأدعية', re: /^أدعية/ },
+  { id: 'hadith', label: 'الأحاديث', re: /حديث/ },
+  { id: 'quran', label: 'القرآن (حفظ وتلاوة)', re: /سورة|إتمام|جزء/ },
+  { id: 'challenges', label: 'التحديات', re: /^تحدي/ },
+  { id: 'deeds', label: 'الأعمال الصالحة', re: /عمل صالح/ }
+];
+function starCat_(reason) { const r = String(reason || ''); const c = STAR_CATS.find(x => x.re.test(r)); return c ? c.id : 'other'; }
+
+Object.assign(POLICY, { starsReport: { min: 'teacher' } });
+Object.assign(ACTIONS, {
+  // ملخص الفصل: لكل طفل مجموع نجومه من كل مصدر، ومجموع الفصل، وآخر النجوم. ومع user_id: سجل الطفل كامل
+  starsReport: (p, me) => {
+    const c = cls_(me, p), klass = rows_('Classes').find(x => x.class_id === c);
+    const kids = rows_('Users').filter(u => u.class_id === c && u.role === 'student' && !inactive_(u));
+    const ids = {}; kids.forEach(k => { ids[k.user_id] = k; });
+    const rows = rows_('Points').filter(r => ids[r.user_id]);
+    const cats = STAR_CATS.map(x => ({ id: x.id, label: x.label })).concat([{ id: 'other', label: 'أخرى' }]);
+    if (p.user_id) {
+      const kid = ids[String(p.user_id)];
+      if (!kid) throw new Error('الطفل غير موجود');
+      return { kid: { user_id: kid.user_id, name: kid.name, avatar: kid.avatar }, cats,
+        log: rows.filter(r => r.user_id === kid.user_id).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 300)
+          .map(r => ({ points: Number(r.points) || 0, reason: String(r.reason || ''), cat: starCat_(r.reason), at: r.at })) };
+    }
+    const totals = {}, per = {};
+    rows.forEach(r => {
+      const cat = starCat_(r.reason), n = Number(r.points) || 0;
+      totals[cat] = (totals[cat] || 0) + n;
+      const k = per[r.user_id] || (per[r.user_id] = { total: 0, by: {} });
+      k.total += n; k.by[cat] = (k.by[cat] || 0) + n;
+    });
+    return { class_id: c, class_name: klass ? String(klass.name || '') : '', cats, totals,
+      kids: kids.map(k => ({ user_id: k.user_id, name: k.name, avatar: k.avatar, total: (per[k.user_id] || {}).total || 0, by: (per[k.user_id] || {}).by || {} }))
+        .sort((a, b) => b.total - a.total),
+      recent: rows.slice(-30).reverse().map(r => ({ name: ids[r.user_id].name, avatar: ids[r.user_id].avatar, points: Number(r.points) || 0, reason: String(r.reason || ''), cat: starCat_(r.reason), at: r.at })) };
   }
 });

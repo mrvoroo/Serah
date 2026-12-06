@@ -1937,9 +1937,16 @@ test('الألعاب: المستويات بالترتيب، وقت أدنى، ن
     t.sheets.Prophets._data.length = 1;
     ['adam', 'idris', 'noah', 'hud'].forEach((id, i) => t.sheets.Prophets.appendRow([id, i, id, '', '', '', 'x', '', i < 3, '']));
     assert.strictEqual(t.call('games', {}, kid).data.prophets, 3);
+    const tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
     assert.ok(t.call('gameStart', { game: 'match', level: 1 }, kid).ok);
     shift += 9000;
     assert.strictEqual(t.call('gameDone', { game: 'match', level: 1, score: 100 }, kid).data.stars, 2);
+    // مصادر النجوم: نجوم الألعاب كلها تحت «الألعاب»، وسجل الطفل فيه السبب
+    const rep = t.call('starsReport', {}, tch).data;
+    assert.strictEqual(rep.kids.find(k => k.user_id === 'S1').by.games, 4);
+    assert.ok(rep.cats.some(c => c.id === 'games' && c.label === 'الألعاب'));
+    assert.match(t.call('starsReport', { user_id: 'S1' }, tch).data.log[0].reason, /^لعبة: match/);
+    assert.ok(!t.call('starsReport', {}, kid).ok, 'kids cannot see the report');
     assert.strictEqual(t.call('gameStart', { game: 'match', level: 2 }, kid).error, 'يفتح هذا المستوى لما تقابل أنبياء أكثر في رحلتك');
   } finally { Date.now = realNow; }
 });
