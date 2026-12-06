@@ -3,6 +3,8 @@ import localFont from "next/font/local";
 import { Amiri_Quran, Cinzel } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { Analytics } from "@/components/analytics";
+import { SITE } from "@/lib/seo";
 
 const cairo = localFont({ src: "../fonts/cairo.woff2", variable: "--font-cairo", weight: "200 1000", display: "swap" });
 const baloo = localFont({ src: "../fonts/baloo.woff2", variable: "--font-baloo", weight: "400 800", display: "swap" });
@@ -13,8 +15,9 @@ const quran = Amiri_Quran({ subsets: ["arabic"], weight: "400", variable: "--fon
 const cinzel = Cinzel({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-cinzel", display: "swap" });
 
 // معاينة الرابط (واتساب وتيليجرام وفيسبوك…): الصورة لازم برابط كامل على الدومين
-const SITE = "https://imuntaha.com";
 const DESC = "المُنْتَهَى — منصة رحلة مع الأنبياء والقرآن الكريم للأطفال";
+// التحقق من Google Search Console بوسم meta (اختياري — البديل الأسهل سجل TXT في Cloudflare)
+const GSC = process.env.NEXT_PUBLIC_GSC_VERIFICATION ?? "";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: "المُنْتَهَى | Muntaha",
@@ -26,6 +29,7 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", title: "المُنْتَهَى | Muntaha", description: DESC, images: [SITE + "/brand/og.jpg"] },
   applicationName: "Muntaha",
+  ...(GSC ? { verification: { google: GSC } } : {}),
   appleWebApp: { capable: true, title: "Muntaha", statusBarStyle: "black-translucent" },
   manifest: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/manifest.webmanifest`,
   icons: {
@@ -48,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ar" dir="rtl" suppressHydrationWarning className={`${cairo.variable} ${baloo.variable} ${ruqaa.variable} ${quran.variable} ${cinzel.variable} h-full antialiased`}>
       <body className="min-h-full">
         <Providers>{children}</Providers>
+        <Analytics />
       </body>
     </html>
   );
