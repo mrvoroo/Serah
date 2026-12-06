@@ -53,6 +53,29 @@ test("المعلمة: «أ.» قبل اسمها، وسحابة التشجيع ت
   await expect(cloud).toHaveCount(0);
 });
 
+test("سحابة التشجيع مرة واحدة بس في اليوم (كانت كل ١٢ دقيقة)", async ({ page }) => {
+  await as(page, TEACHER);
+  await page.goto("/Serah/teacher/");
+  const cloud = page.getByRole("status", { name: "رسالة تشجيع" });
+  const autoShow = async () => { await page.waitForFunction(() => typeof (window as unknown as { __cloudTry?: () => void }).__cloudTry === "function"); await page.evaluate(() => (window as unknown as { __cloudTry: () => void }).__cloudTry()); };
+  await autoShow();
+  await expect(cloud).toBeVisible();
+  await cloud.getByRole("button", { name: "إغلاق" }).click();
+  await expect(cloud).toHaveCount(0);
+  // نفس اليوم: لا تاني مرة ولا بعد إعادة فتح الصفحة
+  await autoShow();
+  await page.waitForTimeout(800);
+  await expect(cloud).toHaveCount(0);
+  await page.reload();
+  await autoShow();
+  await page.waitForTimeout(800);
+  await expect(cloud).toHaveCount(0);
+  // يوم جديد: تظهر
+  await page.evaluate(() => localStorage.setItem("serah_cloud_day", "2000-01-01"));
+  await autoShow();
+  await expect(cloud).toBeVisible();
+});
+
 test("سيدنا آدم: الشكل الأخير «التوبة والهبوط إلى الأرض» بالآية", async ({ page }) => {
   await page.route(/script\.google\.com\/macros/, (route) => {
     const b = JSON.parse(route.request().postData() || "{}");
