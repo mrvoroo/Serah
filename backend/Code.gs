@@ -4065,6 +4065,9 @@ function msgText_(body, u) {
   const first = String(u.name || '').trim().split(/\s+/)[0] || '';
   return String(body).replace(/\{الاسم\}/g, u.role === 'teacher' || u.role === 'admin' ? 'أ. ' + first : first);
 }
+// رقم بيتغير مع أي رسالة جديدة: الأجهزة بتسأل كل دقيقة، ولو الرقم ما اتغيرش السيرفر يرد «مفيش جديد» من غير ما يفتح الجداول
+function msgVer_() { const c = CacheService.getScriptCache(); let v = c.get('msgver'); if (!v) { v = String(Date.now()); c.put('msgver', v, 21600); } return v; }
+function bumpMsgVer_() { CacheService.getScriptCache().put('msgver', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); }
 function pushUsers_(ids, item) {
   try {
     const set = {}; ids.forEach(i => { set[i] = 1; });
@@ -4103,6 +4106,7 @@ Object.assign(ACTIONS, {
     if (me.role !== 'superadmin' && ['class', 'user'].indexOf(aud) < 0) throw new Error('ليس لديك صلاحية');
     if (me.role !== 'superadmin' && aud === 'class' && String(class_id) !== String(me.class_id)) throw new Error('ليس لديك صلاحية');
     rate_('msg:' + me.user_id, 30, 3600);
+    bumpMsgVer_();
     const m = append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '' });
     const to = users.filter(u => msgFor_(m, u) && u.user_id !== me.user_id);
     if (p.push !== false && to.length) pushUsers_(to.map(u => u.user_id), { kind: 'msg', title: 'رسالة من ' + teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' 💌', body: msgText_(body, { name: '', role: 'student' }).replace(/\s+/g, ' ').slice(0, 90), url: '/' });
@@ -4122,11 +4126,13 @@ Object.assign(ACTIONS, {
 
   // رسايلي: الأحدث الأول، وغير المقروء عليه علامة (والنافذة للي popup ولسه ما اتقريتش)
   inbox: (p, me) => {
+    const ver = msgVer_();
+    if (p.since && String(p.since) === ver) return { same: true, ver };
     const u = rows_('Users').find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
     const read = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
     const users = {}; rows_('Users').forEach(x => { users[x.user_id] = x; });
     const list = threadOf_(u, rows_('Messages')).slice(-150).reverse().map(m => msgOut_(m, u, read[m.msg_id], users));
-    return { unread: list.filter(m => !m.read).length, messages: list };
+    return { unread: list.filter(m => !m.read).length, messages: list, ver };
   },
 
   msgRead: (p, me) => {
@@ -4146,6 +4152,7 @@ Object.assign(ACTIONS, {
     const sg = classSuggestions_(me).find(x => x.id === String(p.id || ''));
     if (!sg) throw new Error('الاقتراح غير موجود');
     update_('Suggestions', 'id', sg.id, { reply: text, reply_by: me.user_id, reply_at: now_(), status: 'تم الرد' });
+    bumpMsgVer_();
     append_('Messages', { msg_id: id_('M'), kind: 'reply', audience: 'user', class_id: '', user_id: sg.from_user, body: text, popup: true, by: me.user_id, at: now_(), ref: String(sg.text).slice(0, 140) });
     pushUsers_([sg.from_user], { kind: 'msg', title: teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' رد على اقتراحك 💌', body: text.replace(/\s+/g, ' ').slice(0, 90), url: '/' });
     return true;
@@ -4156,6 +4163,7 @@ Object.assign(ACTIONS, {
     const body = String(p.body || '').trim().slice(0, 1000);
     if (!body) throw new Error('اكتب رسالتك');
     rate_('ms:' + me.user_id, 40, 3600);
+    bumpMsgVer_();
     const m = append_('Messages', { msg_id: id_('M'), kind: 'user', audience: 'staff', class_id: me.class_id || '', user_id: '', body, popup: false, by: me.user_id, at: now_(), ref: '' });
     // إشعار للمطوّر (مرة كل ٥ دقايق مهما كترت الرسايل)
     try {
@@ -4167,6 +4175,8 @@ Object.assign(ACTIONS, {
 
   // المحادثات (للمطوّر والأدمن): كل مستخدم بعت رسالة، وآخر رسالة، وكام رسالة جديدة منه
   convos: (p, me) => {
+    const ver = msgVer_();
+    if (p.since && String(p.since) === ver) return { same: true, ver };
     const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
     const read = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
     const by = {};
@@ -4179,7 +4189,7 @@ Object.assign(ACTIONS, {
       if (m.kind === 'user') { c.theirs++; if (!read[m.msg_id]) c.unread++; }
     });
     const list = Object.keys(by).map(k => by[k]).filter(c => c.theirs).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    return { unread: list.reduce((n, c) => n + c.unread, 0), convos: list };
+    return { unread: list.reduce((n, c) => n + c.unread, 0), convos: list, ver };
   },
 
   // شات مستخدم واحد (للمطوّر والأدمن): رسايله والرسايل الخاصة اللي اتبعتت له، ويتعلّم مقروء

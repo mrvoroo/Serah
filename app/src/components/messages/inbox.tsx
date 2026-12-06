@@ -21,12 +21,18 @@ const fmt = (d: string) => { try { return new Date(d).toLocaleString("ar-EG", { 
  * وكل ١٥ ثانية وصفحة «رسائلي» مفتوحة، وفورًا لما المستخدم يرجع للتاب — فالرسالة الجديدة تظهر من غير ريفريش */
 let store: { data: Inbox | null; loading: boolean } = { data: null, loading: true };
 const subs = new Set<() => void>();
-let timer = 0, fast = 0, inflight = false;
+let timer = 0, fast = 0, inflight = false, ver = "";
 const emit = () => subs.forEach((f) => f());
-export async function refreshInbox() {
+// force: بعد ما المستخدم يقرا أو يبعت (لازم نجيب الجديد حتى لو الرقم ما اتغيرش)
+export async function refreshInbox(force = false) {
   if (inflight || (typeof document !== "undefined" && document.hidden)) return;
   inflight = true;
-  try { const d = await api<Inbox>("inbox"); store = { data: d && Array.isArray(d.messages) ? d : { unread: 0, messages: [] }, loading: false }; }
+  try {
+    const d = await api<Inbox & { same?: boolean; ver?: string }>("inbox", !force && ver && store.data ? { since: ver } : {});
+    if (d?.ver) ver = d.ver;
+    if (!d?.same) store = { data: d && Array.isArray(d.messages) ? d : { unread: 0, messages: [] }, loading: false };
+    else store = { ...store, loading: false };
+  }
   catch { store = { ...store, loading: false }; }
   finally { inflight = false; emit(); }
 }
@@ -43,13 +49,19 @@ function subscribe(f: () => void) {
 const snap = () => store, serverSnap = () => store;
 export function useInbox() {
   const st = useSyncExternalStore(subscribe, snap, serverSnap);
-  return { data: st.data ?? undefined, loading: st.loading, reload: refreshInbox };
+  return { data: st.data ?? undefined, loading: st.loading, reload: () => refreshInbox(true) };
 }
 // صفحة «رسائلي» مفتوحة: تحديث أسرع
 function useFastInbox() {
   useEffect(() => { fast++; schedule(); return () => { fast--; schedule(); }; }, []);
 }
-export const markRead = (ids: string[]) => (ids.length ? api("msgRead", { ids }).then(refreshInbox).catch(() => {}) : Promise.resolve());
+// كل رسالة بتتعلّم مقروءة مرة واحدة بس (حتى لو الشات اتحدث قبل ما الرد يرجع)
+const marked = new Set<string>();
+export const markRead = (all: string[]) => {
+  const ids = all.filter((i) => !marked.has(i));
+  ids.forEach((i) => marked.add(i));
+  return ids.length ? api("msgRead", { ids }).then(() => refreshInbox(true)).catch(() => { ids.forEach((i) => marked.delete(i)); }) : Promise.resolve();
+};
 
 // زرار «رسائلي» بنقطة حمرا لو فيه جديد
 // رسالة جديدة = سحابة صغيرة مشعّة تنزل تحت أيقونة الرسائل فيها أول الرسالة (~٥٠ حرف)، وتختفي بعد ٦ ثواني.
@@ -106,7 +118,7 @@ export function InboxThread() {
   const [busy, setBusy] = useState(false);
   const send = async () => {
     setBusy(true);
-    try { await api("msgSend", { body: text.trim() }); setText(""); await refreshInbox(); }
+    try { await api("msgSend", { body: text.trim() }); setText(""); await refreshInbox(true); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const kid = session.user()?.role === "student";
@@ -154,7 +166,8 @@ export function ChatsButton() {
   const [n, setN] = useState(0);
   useEffect(() => {
     let dead = false;
-    const load = () => { if (!document.hidden) api<{ unread: number }>("convos").then((r) => { if (!dead) setN(Number(r?.unread) || 0); }).catch(() => {}); };
+    let v = "";
+    const load = () => { if (!document.hidden) api<{ unread: number; same?: boolean; ver?: string }>("convos", v ? { since: v } : {}).then((r) => { if (dead) return; if (r?.ver) v = r.ver; if (!r?.same) setN(Number(r?.unread) || 0); }).catch(() => {}); };
     load(); const t = window.setInterval(load, 60_000);
     return () => { dead = true; window.clearInterval(t); };
   }, []);

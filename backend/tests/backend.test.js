@@ -1945,7 +1945,7 @@ test('الألعاب: المستويات بالترتيب، وقت أدنى، ن
     const rep = t.call('starsReport', {}, tch).data;
     assert.strictEqual(rep.kids.find(k => k.user_id === 'S1').by.games, 4);
     assert.ok(rep.cats.some(c => c.id === 'games' && c.label === 'الألعاب'));
-    assert.match(t.call('starsReport', { user_id: 'S1' }, tch).data.log[0].reason, /^لعبة: match/);
+    assert.ok(t.call('starsReport', { user_id: 'S1' }, tch).data.log.some(r => /^لعبة: match/.test(r.reason) && r.cat === 'games'));
     assert.ok(!t.call('starsReport', {}, kid).ok, 'kids cannot see the report');
     assert.strictEqual(t.call('gameStart', { game: 'match', level: 2 }, kid).error, 'يفتح هذا المستوى لما تقابل أنبياء أكثر في رحلتك');
   } finally { Date.now = realNow; }
@@ -2393,6 +2393,13 @@ test('رسائل المنتهى: المطوّر يبعت للكل وللدور �
   assert.ok(t.call('sendMessage', { audience: 'user', user_id: 'S1', body: 'العفو يا {الاسم}' }, sa).ok);
   assert.strictEqual(t.call('inbox', {}, kid).data.messages[0].body, 'العفو يا يوسف');
   assert.ok(!t.call('convos', {}, tch).ok, 'teachers do not see chats');
+  // التحديث الخفيف: نفس الرقم = «مفيش جديد» من غير قراءة الجداول، ورسالة جديدة تغيّر الرقم
+  const v1 = t.call('inbox', {}, kid).data.ver;
+  assert.deepStrictEqual(t.call('inbox', { since: v1 }, kid).data, { same: true, ver: v1 });
+  assert.ok(t.call('msgSend', { body: 'تاني' }, k9).ok);
+  const fresh = t.call('inbox', { since: v1 }, kid).data;
+  assert.ok(!fresh.same && Array.isArray(fresh.messages) && fresh.ver !== v1);
+  assert.strictEqual(t.call('convos', { since: fresh.ver }, sa).data.same, true);
 });
 
 for (const [name, fn] of tests) {
