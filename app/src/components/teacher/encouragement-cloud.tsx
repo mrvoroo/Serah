@@ -6,12 +6,15 @@ import data from "@/content/teacher-encouragement.json";
 import { useMotionAllowed } from "@/lib/tier";
 import { RT } from "@/components/religious-text";
 
-// سحابة تشجيع للمعلمات: كل فترة تظهر سحابة لطيفة فيها حديث صحيح أو قول عالم عن فضل تعليم الدين، مع مرجعه
-// (المحتوى مراجَع شرعيًا: content/teacher-encouragement.json). تُغلق بضغطة، ولا تتكرر نفس العبارة قريبًا.
+// سحابة تشجيع للمعلمات: مرة واحدة في اليوم بس (بطلب المالك: كانت كل ١٢ دقيقة ومزعجة) تظهر سحابة لطيفة فيها حديث صحيح
+// أو قول عالم عن فضل تعليم الدين، مع مرجعه (المحتوى مراجَع شرعيًا: content/teacher-encouragement.json). تُغلق بضغطة، ولا تتكرر نفس العبارة قريبًا.
 type Item = { text: string; source: string; grade?: string; kind?: string; note?: string };
 const ITEMS = (data as { items: Item[] }).items;
-const FIRST_MS = 30_000, EVERY_MS = 12 * 60_000, SHOW_MS = 45_000;
-const KEY = "serah_cloud";
+const FIRST_MS = 30_000, SHOW_MS = 45_000;
+const KEY = "serah_cloud", DAY_KEY = "serah_cloud_day";
+// يوم الجهاز المحلي (السحابة ظهرت النهارده؟)
+const today = () => new Date().toLocaleDateString("en-CA");
+const shownToday = () => { try { return localStorage.getItem(DAY_KEY) === today(); } catch { return false; } };
 
 function nextIndex() {
   let seen: number[] = [];
@@ -30,17 +33,21 @@ export function EncouragementCloud() {
 
   const show = useCallback(() => {
     if (!ITEMS.length || document.hidden) return;
+    try { localStorage.setItem(DAY_KEY, today()); } catch { /* لا شيء */ }
     setItem(ITEMS[nextIndex()]);
     window.clearTimeout(hide.current);
     hide.current = window.setTimeout(() => setItem(null), SHOW_MS);
   }, []);
 
   useEffect(() => {
-    const first = window.setTimeout(show, FIRST_MS);
-    const every = window.setInterval(show, EVERY_MS);
+    // مرة واحدة في اليوم: لو ظهرت النهارده خلاص (ولو الصفحة كانت في الخلفية وقتها نحاول تاني بعد شوية)
+    const tryShow = () => { if (!shownToday()) show(); };
+    const first = window.setTimeout(tryShow, FIRST_MS);
+    const retry = window.setInterval(() => { if (!shownToday()) tryShow(); }, 5 * 60_000);
     // للاختبارات: إظهار السحابة فورًا
-    (window as unknown as { __cloud?: () => void }).__cloud = show;
-    return () => { window.clearTimeout(first); window.clearInterval(every); window.clearTimeout(hide.current); };
+    // __cloud يظهرها فورًا، و __cloudTry نفس الظهور التلقائي (مرة في اليوم)
+    Object.assign(window, { __cloud: show, __cloudTry: tryShow });
+    return () => { window.clearTimeout(first); window.clearInterval(retry); window.clearTimeout(hide.current); };
   }, [show]);
 
   return (
