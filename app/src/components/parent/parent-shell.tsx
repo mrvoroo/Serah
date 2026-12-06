@@ -13,6 +13,7 @@ import { useRequireRole } from "@/components/kid/kid-shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
+import { InboxButton } from "@/components/messages/inbox";
 import { cn } from "@/lib/utils";
 
 // غلاف صفحات ولي الأمر: شريط علوي وتنقل سفلي (الرئيسية، صلاتي، الأذكار، القرآن)
@@ -41,6 +42,7 @@ export function ParentShell({ children }: { children: ReactNode }) {
           <Link href="/parent/" className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
           <div className="flex items-center gap-2">
             <HomeBack />
+            {user && <InboxButton href="/parent/messages/" />}
             <ThemeToggle />
             <button type="button" onClick={logout} aria-label="خروج" className="grid size-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><LogOut className="size-5" /></button>
           </div>

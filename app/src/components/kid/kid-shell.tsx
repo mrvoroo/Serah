@@ -14,6 +14,7 @@ import ClickSpark from "@/components/ClickSpark";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
+import { InboxButton } from "@/components/messages/inbox";
 
 const NAV = [
   { href: "/kid/", label: "الرئيسية", icon: Home },
@@ -79,6 +80,7 @@ export function KidShell({ children }: { children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-2">
             <HomeBack />
+            {user?.role === "student" && <InboxButton href="/kid/messages/" />}
             <ThemeToggle />
             <button type="button" onClick={logout} aria-label="خروج" className="grid size-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><LogOut className="size-5" /></button>
           </div>

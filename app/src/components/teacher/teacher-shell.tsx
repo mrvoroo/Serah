@@ -15,6 +15,7 @@ import { cn, teacherTitle } from "@/lib/utils";
 import { EncouragementCloud } from "@/components/teacher/encouragement-cloud";
 import { BrandMark } from "@/components/brand-logo";
 import { SECTIONS, locate, type SectionId } from "@/lib/teacher-sections";
+import { ChatsButton, InboxButton } from "@/components/messages/inbox";
 
 // إطار المعلمة: بدل القائمة الطويلة، ٤ أزرار بس (الرئيسية + ٣ أقسام) — فوق على الكمبيوتر، وتحت على الموبايل زي شاشة الأطفال.
 // جوه أي صفحة: مسار «الرئيسية ← القسم ← الصفحة» وزرار رجوع للقسم. الإعدادات و«من نحن» والخروج في قايمة صورة المعلمة.
@@ -91,7 +92,7 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
           <Link href={role === "superadmin" ? "/admin/" : "/teacher/"} className="flex shrink-0 items-center" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
           <nav aria-label="أقسام المعلمة" className="hidden items-center gap-1 rounded-[22px] border bg-card/80 p-1 shadow-soft lg:flex"><Tabs active={active} where="top" /></nav>
-          <ProfileMenu role={role} name={name} onLogout={logout} />
+          <div className="flex items-center gap-2">{user && (role === "admin" || role === "superadmin") && <ChatsButton />}{user && role !== "superadmin" && <InboxButton href="/teacher/messages/" />}<ProfileMenu role={role} name={name} onLogout={logout} /></div>
         </div>
       </header>
 

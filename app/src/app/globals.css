@@ -246,3 +246,12 @@
 @keyframes tour-glow { 0%, 100% { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(255, 194, 77, 0.35); } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 34px rgba(255, 194, 77, 0.7); } }
 .tour-glow { animation: tour-glow 1.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .tour-glow { animation: none; box-shadow: 0 0 0 3px var(--gold), 0 0 24px rgba(255, 194, 77, 0.55); } }
+
+/* سحابة الرسالة الجديدة تحت أيقونة الرسائل: تنزل بهدوء، وهالة ذهبية بتروح وتيجي عشان العين تلاحظها */
+@keyframes msg-cloud-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes msg-cloud-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(251 191 36 / 0.55), 0 10px 30px -10px rgb(0 0 0 / 0.35); }
+  50% { box-shadow: 0 0 0 9px rgb(251 191 36 / 0), 0 0 26px 4px rgb(251 191 36 / 0.45); }
+}
+.msg-cloud { animation: msg-cloud-in 0.35s ease-out both, msg-cloud-glow 1.6s ease-in-out 0.35s infinite; }
+@media (prefers-reduced-motion: reduce) { .msg-cloud { animation: none; box-shadow: 0 0 0 3px rgb(251 191 36 / 0.6); } }
