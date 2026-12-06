@@ -16,6 +16,7 @@ import { teacherTitle } from "@/lib/utils";
 import { LiveBanner } from "@/components/live/live-banner";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { SECTIONS } from "@/lib/teacher-sections";
+import { ClassSelect, useClassScope } from "@/components/teacher/class-picker";
 
 
 const barCfg = { count: { label: "حضور", color: "var(--primary)" } } satisfies ChartConfig;
@@ -31,7 +32,9 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 }
 
 export default function TeacherHome() {
-  const { data, loading, error, reload } = useApi<Dashboard>("dashboard");
+  // الأدمن والمطوّر يختاروا الفصل اللي إحصائياته ظاهرة (المعلمة على فصلها)
+  const scope = useClassScope();
+  const { data, loading, error, reload } = useApi<Dashboard>("dashboard", scope.class_id ? { class_id: scope.class_id } : {}, { enabled: scope.ready });
   const user = session.user();
 
   const stats: { label: string; value: number; icon: Icon3DName; suffix?: string }[] = [
@@ -96,7 +99,13 @@ export default function TeacherHome() {
 
       {error && !data && <div className="rounded-[24px] border bg-card p-4 text-center">{error} <button onClick={reload} className="font-bold text-primary">إعادة المحاولة</button></div>}
 
-      <h2 className="mt-2 font-heading text-lg font-extrabold">إحصائيات فصلك</h2>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-lg font-extrabold">{scope.manager ? `إحصائيات ${scope.current?.name ?? "الفصل"}` : "إحصائيات فصلك"}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <ClassSelect scope={scope} />
+          <Link href={scope.class_id ? `/teacher/stars/?class=${encodeURIComponent(scope.class_id)}` : "/teacher/stars/"} className="flex h-11 items-center gap-1.5 rounded-xl bg-secondary px-3 text-sm font-bold">⭐ مصادر النجوم</Link>
+        </div>
+      </div>
       <section aria-label="الإحصائيات" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s, i) => (
           <BlurFade key={s.label} delay={0.2 + i * 0.04}>

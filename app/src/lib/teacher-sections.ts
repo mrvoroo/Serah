@@ -29,6 +29,7 @@ export const SECTIONS: Section[] = [
       { href: "/teacher/hifz/", label: "حفظ الطلاب", hint: "متابعة حفظ القرآن", icon: "books" },
       { href: "/teacher/recitations/", label: "تلاوات الأطفال", hint: "اسمعي تلاوات الأطفال وقيّميها", icon: "speech" },
       { href: "/teacher/challenges/", label: "تحديات المواسم", hint: "تحديات رمضان والمواسم", icon: "trophy" },
+      { href: "/teacher/stars/", label: "مصادر النجوم", hint: "كل طفل خد نجومه منين بالظبط", icon: "glowing-star" },
       { href: "/teacher/suggestions/", label: "الاقتراحات", hint: "أفكار واقتراحات الأطفال", icon: "bulb" },
       { href: "/teacher/classes/", label: "الفصول", hint: "إضافة فصل وتعيين معلمته", icon: "cap", min: "admin" },
       { href: "/teacher/team/", label: "المعلمات", hint: "إضافة معلمة وصلاحياتها", icon: "key", min: "admin" },
