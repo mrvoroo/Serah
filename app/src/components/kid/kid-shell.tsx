@@ -14,7 +14,7 @@ import ClickSpark from "@/components/ClickSpark";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
-import { InboxButton, InboxPopup } from "@/components/messages/inbox";
+import { InboxButton } from "@/components/messages/inbox";
 
 const NAV = [
   { href: "/kid/", label: "الرئيسية", icon: Home },
@@ -87,7 +87,6 @@ export function KidShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main key={gKey} className="mx-auto max-w-3xl px-4 pt-4">{user && !staffBlocked ? children : null}</main>
-      {user?.role === "student" && <InboxPopup />}
       <nav aria-label="التنقل الرئيسي" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md pb-safe">
         <div className="flex items-center justify-between rounded-[28px] border bg-card/90 p-2 shadow-soft backdrop-blur-md">
           {nav.map((n) => {

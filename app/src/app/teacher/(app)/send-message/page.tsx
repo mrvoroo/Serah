@@ -26,7 +26,6 @@ export default function SendMessage() {
   const [aud, setAud] = useState<Aud>(sa ? "student" : "class");
   const [kid, setKid] = useState("");
   const [body, setBody] = useState("");
-  const [popup, setPopup] = useState(true);
   const [push, setPush] = useState(true);
   const [busy, setBusy] = useState(false);
   const kids = useApi<{ user_id: string; name: string }[]>("students", cp, { enabled: aud === "user" && scope.ready });
@@ -35,7 +34,7 @@ export default function SendMessage() {
   const send = async () => {
     setBusy(true);
     try {
-      const r = await api<{ sent: number }>("sendMessage", { ...cp, audience: aud, user_id: kid, body: body.trim(), popup, push });
+      const r = await api<{ sent: number }>("sendMessage", { ...cp, audience: aud, user_id: kid, body: body.trim(), push });
       toast.success(`اتبعتت الرسالة لـ ${ar(r.sent)} 💌`); setBody(""); invalidate("sentMessages"); sent.reload();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
@@ -44,7 +43,7 @@ export default function SendMessage() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
         <Icon3D name="speech" size={56} float />
-        <div><h1 className="font-heading text-2xl font-extrabold">رسالة من المنتهى</h1><p className="text-sm leading-6 text-muted-foreground">تظهر لهم نافذة أول ما يفتحوا المنصة، وتفضل في «رسائلي»</p></div>
+        <div><h1 className="font-heading text-2xl font-extrabold">رسالة من المنتهى</h1><p className="text-sm leading-6 text-muted-foreground">تظهر لهم سحابة صغيرة جنب أيقونة الرسائل، وتفضل في «رسائلي»</p></div>
       </div>
       <section className="flex flex-col gap-3 rounded-[24px] border bg-card p-4 shadow-soft">
         <Label>تبعتها لمين؟</Label>
@@ -65,7 +64,6 @@ export default function SendMessage() {
         <Textarea id="msg-body" value={body} onChange={(e) => setBody(e.target.value)} maxLength={1500} rows={4} className="rounded-2xl text-base leading-8"
           placeholder="ما شاء الله يا {الاسم}، شفت نجومك في الأذكار، كمّل كده 🌟" />
         <p className="text-xs leading-6 text-muted-foreground">اكتب <b>{"{الاسم}"}</b> وهيتكتب مكانه اسم كل واحد لوحده.</p>
-        <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={popup} onChange={(e) => setPopup(e.target.checked)} className="size-5" /> تظهر نافذة أول ما يفتح المنصة</label>
         <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="size-5" /> إشعار على الموبايل كمان</label>
         <Button size="lg2" onClick={send} disabled={busy || !ready}>{busy ? <Loader2 className="animate-spin" /> : <Send />} ابعت الرسالة</Button>
       </section>

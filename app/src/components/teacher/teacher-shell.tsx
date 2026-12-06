@@ -15,7 +15,7 @@ import { cn, teacherTitle } from "@/lib/utils";
 import { EncouragementCloud } from "@/components/teacher/encouragement-cloud";
 import { BrandMark } from "@/components/brand-logo";
 import { SECTIONS, locate, type SectionId } from "@/lib/teacher-sections";
-import { ChatsButton, InboxButton, InboxPopup } from "@/components/messages/inbox";
+import { ChatsButton, InboxButton } from "@/components/messages/inbox";
 
 // إطار المعلمة: بدل القائمة الطويلة، ٤ أزرار بس (الرئيسية + ٣ أقسام) — فوق على الكمبيوتر، وتحت على الموبايل زي شاشة الأطفال.
 // جوه أي صفحة: مسار «الرئيسية ← القسم ← الصفحة» وزرار رجوع للقسم. الإعدادات و«من نحن» والخروج في قايمة صورة المعلمة.
@@ -120,7 +120,6 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
       </nav>
       {/* أثناء رحلة التعلّم ما نزحمش الشاشة بسحابة «من هدي النبي ﷺ»، ولا فوق غرفة المحاضرة المباشرة */}
       {user && user.role !== "superadmin" && !tour?.active && !path.includes("/teacher/live") && <EncouragementCloud />}
-      {user && user.role !== "superadmin" && <InboxPopup />}
     </div>
   );
 }

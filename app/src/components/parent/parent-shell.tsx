@@ -13,7 +13,7 @@ import { useRequireRole } from "@/components/kid/kid-shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
-import { InboxButton, InboxPopup } from "@/components/messages/inbox";
+import { InboxButton } from "@/components/messages/inbox";
 import { cn } from "@/lib/utils";
 
 // غلاف صفحات ولي الأمر: شريط علوي وتنقل سفلي (الرئيسية، صلاتي، الأذكار، القرآن)
@@ -49,7 +49,6 @@ export function ParentShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 pt-4">{user ? children : null}</main>
-      {user && <InboxPopup />}
       <nav aria-label="التنقل الرئيسي" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md pb-safe">
         <div className="flex items-center justify-between rounded-[28px] border bg-card/90 p-2 shadow-soft backdrop-blur-md">
           {NAV.map((n) => {

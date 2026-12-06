@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowRight, Loader2, Send } from "lucide-react";
@@ -51,6 +51,9 @@ function ChatWith({ userId, onBack }: { userId: string; onBack: () => void }) {
   const t = useApi<Thread>("convo", { user_id: userId });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLUListElement>(null);
+  const count = t.data?.messages?.length ?? 0;
+  useEffect(() => { const b = box.current; if (b) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); }, [count]);
   useEffect(() => { const i = setInterval(() => { invalidate("convo"); t.reload(); }, 15_000); return () => clearInterval(i); }, [t]);
   const send = async () => {
     setBusy(true);
@@ -64,7 +67,7 @@ function ChatWith({ userId, onBack }: { userId: string; onBack: () => void }) {
         {t.data && <><KidAvatar value={t.data.user.avatar} size={32} /><b>{t.data.user.name}</b></>}
       </div>
       {t.loading && !t.data ? <Skeleton className="h-40 rounded-xl" /> : (
-        <ul className="flex max-h-[55svh] flex-col gap-2 overflow-y-auto">
+        <ul ref={box} className="flex max-h-[55svh] flex-col gap-2 overflow-y-auto">
           {(t.data?.messages ?? []).map((m) => (
             <li key={m.msg_id} className={cn("flex flex-col", m.from_user ? "items-start" : "items-end")}>
               {m.ref && <p className="max-w-[85%] text-xs text-muted-foreground">على اقتراح: «{m.ref}»</p>}
