@@ -15,7 +15,7 @@ export function SuggestDialog({ trigger }: { trigger: React.ReactElement }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   // اقتراحاتي وردود المنتهى عليها (بتتحمل لما الصندوق يتفتح بس)
-  const mine = useApi<{ id: string; text: string; reply: string }[]>("mySuggestions", {}, { enabled: open });
+  const mine = useApi<{ id: string; text: string; reply: string; reply_by?: string }[]>("mySuggestions", {}, { enabled: open });
   const send = async () => {
     if (!text.trim()) return;
     setBusy(true);
@@ -43,7 +43,7 @@ export function SuggestDialog({ trigger }: { trigger: React.ReactElement }) {
               {mine.data.map((m) => (
                 <li key={m.id} className="rounded-2xl bg-secondary/50 p-3 text-sm leading-7">
                   <p>«{m.text}»</p>
-                  {m.reply ? <p className="mt-1 rounded-xl bg-primary/10 p-2"><b className="text-primary">رد المنتهى:</b> {m.reply}</p> : <p className="mt-1 text-xs text-muted-foreground">وصل، ولسه مفيش رد</p>}
+                  {m.reply ? <p className="mt-1 rounded-xl bg-primary/10 p-2"><b className="text-primary">رد {m.reply_by || "المنتهى"}:</b> {m.reply}</p> : <p className="mt-1 text-xs text-muted-foreground">وصل، ولسه مفيش رد</p>}
                 </li>
               ))}
             </ul>

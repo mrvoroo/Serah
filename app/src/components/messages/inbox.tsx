@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 // رسائل المنتهى: نافذة لأول رسالة جديدة أول ما المستخدم يفتح المنصة (ونبص كل ٥ دقايق لو المنصة مفتوحة)،
 // وصفحة «رسائلي» فيها كل اللي اتبعت له بالترتيب زي الشات (رسايل المنتهى وردود اقتراحاته)
-export type Msg = { msg_id: string; kind: "msg" | "reply" | "user"; body: string; popup: boolean; at: string; ref: string; read: boolean; mine?: boolean };
+export type Msg = { msg_id: string; kind: "msg" | "reply" | "user"; body: string; popup: boolean; at: string; ref: string; read: boolean; mine?: boolean; from?: string };
 export type Inbox = { unread: number; messages: Msg[] };
 const fmt = (d: string) => { try { return new Date(d).toLocaleString("ar-EG", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
 
@@ -62,7 +62,7 @@ export function InboxButton({ href, className }: { href: string; className?: str
   const { data } = useInbox();
   const path = usePathname() || "";
   const n = typeof data?.unread === "number" ? data.unread : 0;
-  const [cloud, setCloud] = useState<{ id: string; text: string; more: number; reply: boolean } | null>(null);
+  const [cloud, setCloud] = useState<{ id: string; text: string; more: number; reply: boolean; from: string } | null>(null);
   useEffect(() => {
     if (!Array.isArray(data?.messages)) return;
     const fresh = data.messages.filter((m) => !m.read && !m.mine);
@@ -72,7 +72,7 @@ export function InboxButton({ href, className }: { href: string; className?: str
     if (path.includes("/messages")) return; // هو جوه الشات وشايفها
     const m = news[0];
     // eslint-disable-next-line react-hooks/set-state-in-effect -- رسالة جديدة وصلت من التحديث
-    setCloud({ id: m.msg_id, text: preview(m.body), more: news.length - 1, reply: m.kind === "reply" });
+    setCloud({ id: m.msg_id, text: preview(m.body), more: news.length - 1, reply: m.kind === "reply", from: m.from || "المنتهى" });
     const t = window.setTimeout(() => setCloud(null), 6000);
     return () => window.clearTimeout(t);
   }, [data, path]);
@@ -87,7 +87,7 @@ export function InboxButton({ href, className }: { href: string; className?: str
           className="msg-cloud fixed inset-x-4 top-20 z-50 block rounded-[22px] border border-amber-300/70 bg-card p-3 text-start shadow-soft sm:absolute sm:inset-x-auto sm:end-0 sm:top-[calc(100%+12px)] sm:w-72">
           {/* سن السحابة ناحية الأيقونة (على الشاشات الكبيرة) */}
           <span aria-hidden className="absolute -top-2 end-4 hidden size-4 rotate-45 border-s border-t border-amber-300/70 bg-card sm:block" />
-          <span className="relative block text-xs font-bold text-amber-600 dark:text-amber-300">💌 {cloud.reply ? "رد على اقتراحك" : "رسالة من المنتهى"}</span>
+          <span className="relative block text-xs font-bold text-amber-600 dark:text-amber-300">💌 {cloud.reply ? `رد ${cloud.from} على اقتراحك` : `رسالة من ${cloud.from}`}</span>
           <span className="relative mt-1 block font-bold leading-7">{cloud.text}</span>
           {cloud.more > 0 && <span className="relative mt-0.5 block text-xs text-muted-foreground">و{cloud.more.toLocaleString("ar-EG")} {cloud.more === 1 ? "رسالة تانية" : "رسائل تانية"}</span>}
         </Link>
@@ -131,7 +131,7 @@ export function InboxThread() {
             <li key={m.msg_id} className="flex flex-col items-start gap-1">
               {m.ref && <p className="ms-auto max-w-[85%] rounded-[20px] rounded-ee-md bg-primary/15 px-4 py-2 text-sm leading-7">«{m.ref}»</p>}
               <div className={cn("max-w-[90%] rounded-[22px] rounded-es-md border bg-card px-4 py-3 shadow-soft", !m.read && "border-primary/60")}>
-                <p className="mb-1 text-xs font-bold text-primary">{m.kind === "reply" ? "رد المنتهى على اقتراحك" : "المنتهى"}</p>
+                <p className="mb-1 text-xs font-bold text-primary">{m.kind === "reply" ? `رد ${m.from || "المنتهى"} على اقتراحك` : m.from || "المنتهى"}</p>
                 <p className="whitespace-pre-wrap leading-8">{m.body}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{fmt(m.at)}</p>
               </div>

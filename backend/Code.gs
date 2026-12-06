@@ -4074,9 +4074,9 @@ function pushUsers_(ids, item) {
     UrlFetchApp.fetchAll(subs.map(x => pushRequest_(x.endpoint)));
   } catch (e) { console.error(e); }
 }
-function msgOut_(m, u, read) {
-  const mine = m.kind === 'user' && m.by === u.user_id;
-  return { msg_id: m.msg_id, kind: m.kind, body: mine ? String(m.body) : msgText_(m.body, u), popup: !mine && truthy_(m.popup), at: m.at, ref: String(m.ref || ''), read: mine || !!read, mine };
+function msgOut_(m, u, read, users) {
+  const mine = m.kind === 'user' && m.by === u.user_id, s = users && users[m.by];
+  return { msg_id: m.msg_id, kind: m.kind, body: mine ? String(m.body) : msgText_(m.body, u), popup: !mine && truthy_(m.popup), at: m.at, ref: String(m.ref || ''), read: mine || !!read, mine, from: s ? teacherTitle_(s) : '' };
 }
 // شات المستخدم: الرسايل الجاية له + اللي هو بعتها للمنتهى
 function threadOf_(u, all) { return all.filter(m => (m.kind === 'user' ? m.by === u.user_id : msgFor_(m, u) && m.by !== u.user_id)); }
@@ -4105,7 +4105,7 @@ Object.assign(ACTIONS, {
     rate_('msg:' + me.user_id, 30, 3600);
     const m = append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '' });
     const to = users.filter(u => msgFor_(m, u) && u.user_id !== me.user_id);
-    if (p.push !== false && to.length) pushUsers_(to.map(u => u.user_id), { kind: 'msg', title: 'رسالة من المنتهى 💌', body: msgText_(body, { name: '', role: 'student' }).replace(/\s+/g, ' ').slice(0, 90), url: '/' });
+    if (p.push !== false && to.length) pushUsers_(to.map(u => u.user_id), { kind: 'msg', title: 'رسالة من ' + teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' 💌', body: msgText_(body, { name: '', role: 'student' }).replace(/\s+/g, ' ').slice(0, 90), url: '/' });
     return { msg_id: m.msg_id, sent: to.length };
   },
 
@@ -4124,7 +4124,8 @@ Object.assign(ACTIONS, {
   inbox: (p, me) => {
     const u = rows_('Users').find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
     const read = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
-    const list = threadOf_(u, rows_('Messages')).slice(-150).reverse().map(m => msgOut_(m, u, read[m.msg_id]));
+    const users = {}; rows_('Users').forEach(x => { users[x.user_id] = x; });
+    const list = threadOf_(u, rows_('Messages')).slice(-150).reverse().map(m => msgOut_(m, u, read[m.msg_id], users));
     return { unread: list.filter(m => !m.read).length, messages: list };
   },
 
@@ -4146,7 +4147,7 @@ Object.assign(ACTIONS, {
     if (!sg) throw new Error('الاقتراح غير موجود');
     update_('Suggestions', 'id', sg.id, { reply: text, reply_by: me.user_id, reply_at: now_(), status: 'تم الرد' });
     append_('Messages', { msg_id: id_('M'), kind: 'reply', audience: 'user', class_id: '', user_id: sg.from_user, body: text, popup: true, by: me.user_id, at: now_(), ref: String(sg.text).slice(0, 140) });
-    pushUsers_([sg.from_user], { kind: 'msg', title: 'المنتهى رد على اقتراحك 💌', body: text.replace(/\s+/g, ' ').slice(0, 90), url: '/' });
+    pushUsers_([sg.from_user], { kind: 'msg', title: teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' رد على اقتراحك 💌', body: text.replace(/\s+/g, ' ').slice(0, 90), url: '/' });
     return true;
   },
 
@@ -4196,6 +4197,9 @@ Object.assign(ACTIONS, {
   },
 
   // اقتراحاتي (للطفل والمعلمة): اقتراحاته وردود المنتهى عليها
-  mySuggestions: (p, me) => rows_('Suggestions').filter(x => x.from_user === me.user_id).slice(-30).reverse()
-    .map(x => ({ id: x.id, text: x.text, at: x.at, reply: String(x.reply || ''), reply_at: x.reply_at || '' }))
+  mySuggestions: (p, me) => {
+    const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    return rows_('Suggestions').filter(x => x.from_user === me.user_id).slice(-30).reverse()
+      .map(x => ({ id: x.id, text: x.text, at: x.at, reply: String(x.reply || ''), reply_at: x.reply_at || '', reply_by: users[x.reply_by] ? teacherTitle_(users[x.reply_by]) : '' }));
+  }
 });
