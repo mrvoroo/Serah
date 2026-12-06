@@ -1,4 +1,6 @@
-# Google Analytics و Search Console — خطوات صاحب المنصة
+# Google Analytics و Clarity و Search Console — خطوات صاحب المنصة
+
+> الأرقام متحطوطة خلاص في `.github/workflows/pages.yml`: GA4 = `G-XZ4Q1YKCE5` و Clarity = `zorli3g149`. لتغييرها: عدّل الملف أو اعمل متغير GitHub بنفس الاسم (`GA_ID` / `CLARITY_ID`) وهو يغلب.
 
 كل اللي في الكود جاهز. الخطوات دي بتعملها إنت بحسابك (محدش بيدخل حسابك غيرك).
 
@@ -19,6 +21,18 @@
    (أو ابعتهولي وأنا أحطه.)
 
 > ملحوظة: شروط Google Analytics فيها بنود للمواقع الموجهة للأطفال (COPPA). إحنا مشغّلينه على الصفحات العامة بس ومن غير أي بيانات حسابات، بس راجع الشروط بنفسك قبل التفعيل.
+
+## ١-ب) Microsoft Clarity
+
+1. افتح https://clarity.microsoft.com → سجّل دخول بحساب مايكروسوفت أو جوجل → **+ New project**.
+2. الاسم: `المنتهى` — Website URL: `https://imuntaha.com` → **Add new project**.
+3. لما يسألك عن طريقة التركيب اختار **Install manually** (ما تختارش ربط جوجل أناليتكس أو أي إضافة) — مش محتاج تنسخ الكود، احنا حاطينه.
+4. خد الـ **Project ID**: من **Settings → Overview** (حروف وأرقام زي `abcd1234ef`، وهو نفس آخر جزء في رابط `clarity.ms/tag/...`).
+5. **Settings → Masking**: ممكن تسيبه **Relaxed** (بتشوف نصوص الصفحات العامة). كل حقول الإدخال وشاشات الدخول (كود الفصل، أسماء الأطفال، الأسماء والرموز السرية) عليها `data-clarity-mask="true"` من الكود، ودي بتفضل مخفية حتى في Relaxed.
+6. **Settings → Setup**: سيب **Cookies** على الوضع الافتراضي، وما تفعّلش ربطه بـ Google Analytics.
+7. حطه في GitHub Variables (نفس مكان GA): Name: `CLARITY_ID` — Value: الـ Project ID.
+
+> لو أي متغير فاضي (GA_ID أو CLARITY_ID) الأداة دي مش هتتحمل خالص ومفيش أي خطأ.
 
 ## ٢) Google Search Console (الأسهل: سجل DNS في Cloudflare)
 
@@ -43,7 +57,7 @@
 
 ## إيه اللي اتعمل في الكود
 
-- GA4 بيتحمّل على الصفحات العامة بس (الرئيسية، من نحن، صفحتي الفريق، الخصوصية، صفحتي دخول المعلمة وولي الأمر)، وبيتقفل تمامًا (`ga-disable`) جوه أي حساب. مفيش user_id ولا أسماء ولا أحداث مخصصة، والرابط بيتبعت من غير `?` أو `#`. الكود في `app/src/components/analytics.tsx`.
+- GA4 و Clarity بيتحمّلوا على الصفحات العامة بس (الرئيسية، من نحن، صفحتي الفريق، الخصوصية، صفحتي دخول المعلمة وولي الأمر)، وبيتقفلوا تمامًا جوه أي حساب (`ga-disable` لـ GA و `stop` لـ Clarity)، وشاشات الدخول وكل الحسابات عليها `data-clarity-mask`. مفيش user_id ولا أسماء ولا أحداث مخصصة، والرابط بيتبعت من غير `?` أو `#`. الكود في `app/src/components/analytics.tsx`.
 - عنوان ووصف وcanonical وOpen Graph لكل صفحة عامة (`app/src/lib/seo.ts`)، و`noindex` لصفحتي الدخول وكل صفحات الحسابات.
 - `robots.txt` و`sitemap.xml` بيتولدوا وقت البناء (`app/src/app/robots.ts` و`sitemap.ts`).
 - JSON-LD: EducationalOrganization وWebSite في الرئيسية، FAQPage في «من نحن»، ProfilePage لكل واحد في الفريق.

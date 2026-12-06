@@ -10,7 +10,7 @@ export default function KidLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <Ambient />
-      <KidShell>{children}</KidShell>
+      <div className="contents" data-clarity-mask="true"><KidShell>{children}</KidShell></div>
     </>
   );
 }

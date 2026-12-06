@@ -7,5 +7,5 @@ import { PRIVATE_META } from "@/lib/seo";
 export const metadata = PRIVATE_META;
 
 export default function ParentLayout({ children }: { children: ReactNode }) {
-  return (<><Ambient /><ParentShell>{children}</ParentShell></>);
+  return (<><Ambient /><div className="contents" data-clarity-mask="true"><ParentShell>{children}</ParentShell></div></>);
 }

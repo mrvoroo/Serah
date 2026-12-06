@@ -30,10 +30,11 @@ jobs:
         env:
           NEXT_PUBLIC_BASE_PATH: ""  # الموقع على imuntaha.com من الجذر (التطوير المحلي يبقى تحت /Serah)
           NEXT_TELEMETRY_DISABLED: "1"
-          # Google Analytics 4 (الصفحات العامة فقط) والتحقق من Search Console: من متغيرات المستودع
-          # Settings → Secrets and variables → Actions → Variables. لو فاضيين ما يتحملش أي حاجة
-          NEXT_PUBLIC_GA_ID: ${{ vars.GA_ID }}
+          # Google Analytics 4 و Microsoft Clarity (الصفحات العامة فقط) والتحقق من Search Console: من متغيرات المستودع
+          # الأرقام دي عامة (بتظهر في كود الصفحة). متغيرات المستودع (Settings → Secrets and variables → Actions → Variables) تغلبها لو اتحطت
+          NEXT_PUBLIC_GA_ID: ${{ vars.GA_ID || 'G-XZ4Q1YKCE5' }}
           NEXT_PUBLIC_GSC_VERIFICATION: ${{ vars.GSC_VERIFICATION }}
+          NEXT_PUBLIC_CLARITY_ID: ${{ vars.CLARITY_ID || 'zorli3g149' }}  # Microsoft Clarity (الصفحات العامة فقط)
       - run: touch out/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

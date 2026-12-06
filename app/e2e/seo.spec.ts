@@ -94,11 +94,25 @@ test.describe("SEO", () => {
     expect(txt).toContain("https://imuntaha.com/about/");
   });
 
-  test("بدون NEXT_PUBLIC_GA_ID لا يُحمَّل Google Analytics", async ({ page }) => {
+  test("بدون NEXT_PUBLIC_GA_ID و NEXT_PUBLIC_CLARITY_ID لا يُحمَّل أي منهما (ولا أخطاء)", async ({ page }) => {
     const hits: string[] = [];
-    page.on("request", (r) => { if (/googletagmanager|google-analytics/.test(r.url())) hits.push(r.url()); });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("request", (r) => { if (/googletagmanager|google-analytics|clarity\.ms/.test(r.url())) hits.push(r.url()); });
     await page.goto(B + "/");
     await page.waitForLoadState("networkidle");
     expect(hits).toEqual([]);
+    expect(await page.evaluate(() => "clarity" in window || "gtag" in window)).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test("Clarity: شاشات الدخول مخفية (data-clarity-mask)", async ({ page }) => {
+    await page.goto(B + "/");
+    await expect(page.locator('[data-clarity-mask="true"]').filter({ has: page.getByLabel("اكتب كود الفصل") })).toHaveCount(1);
+    for (const path of ["/teacher/login/", "/parent/login/"]) {
+      await page.goto(B + path);
+      expect(await page.locator('[data-clarity-mask="true"] input').count()).toBeGreaterThan(0);
+      expect(await page.locator("input").count()).toBe(await page.locator('[data-clarity-mask="true"] input').count());
+    }
   });
 });

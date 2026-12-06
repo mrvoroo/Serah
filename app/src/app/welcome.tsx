@@ -78,7 +78,8 @@ export function Welcome() {
           <p className="font-brand-en text-sm font-bold tracking-[0.35em] text-gold" aria-hidden>MUNTAHA</p>
           <p className="text-sm font-bold text-muted-foreground">رحلة مع الأنبياء والقرآن الكريم</p>
         </div>
-        <div className="w-full rounded-[32px] border bg-card/90 p-5 shadow-soft backdrop-blur-md">
+        {/* data-clarity-mask: Clarity لا يرى كود الفصل ولا أسماء الأطفال ولا الرمز */}
+        <div data-clarity-mask="true" className="w-full rounded-[32px] border bg-card/90 p-5 shadow-soft backdrop-blur-md">
           <AnimatePresence mode="wait">
             {step === "code" && (
               <motion.form key="code" onSubmit={submitCode} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} className="flex flex-col gap-3">
