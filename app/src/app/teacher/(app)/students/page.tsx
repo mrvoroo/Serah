@@ -5,7 +5,7 @@ import { Award, KeyRound, Loader2, Pencil, Plus, Trash2, Users } from "lucide-re
 import { AchievementDialog, ParentCodeDialog } from "@/components/teacher/kid-extras";
 import { api, type Kid } from "@/lib/api";
 import { invalidate, useApi } from "@/hooks/use-api";
-import { AVATARS, KidAvatar } from "@/components/kid/kid-avatar";
+import { AvatarPicker, BOY_AVATARS, GIRL_AVATARS, KidAvatar } from "@/components/kid/kid-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,7 @@ export default function StudentsPage() {
   const [add, setAdd] = useState(false);
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
-  const [avatar, setAvatar] = useState<string>(`3d:${AVATARS[0]}`);
+  const [avatar, setAvatar] = useState<string>(BOY_AVATARS[0]);
   // البنت تخاطبها المنصة بصيغة المؤنث
   const [gender, setGender] = useState<"m" | "f">("m");
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,7 @@ export default function StudentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><Icon3D name="cap" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">الطلاب</h1><p className="text-sm text-muted-foreground">{data?.length ?? 0} طفل في {scope.current ? `«${scope.current.name}»` : "الفصل"}</p></div></div>
         <ClassSelect scope={scope} />
-        <Button variant="hero" size="lg2" data-tour="students-add" disabled={!scope.ready || (scope.manager && !scope.class_id)} onClick={() => { setName(""); setPin(""); setGender("m"); setAdd(true); }}><Plus /> إضافة طفل</Button>
+        <Button variant="hero" size="lg2" data-tour="students-add" disabled={!scope.ready || (scope.manager && !scope.class_id)} onClick={() => { setName(""); setPin(""); setGender("m"); setAvatar(BOY_AVATARS[0]); setAdd(true); }}><Plus /> إضافة طفل</Button>
       </div>
 
       {loading && !data ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-[24px]" />)}</div> : (
@@ -59,7 +59,7 @@ export default function StudentsPage() {
                 <div className="flex items-center gap-3">
                 <KidAvatar value={k.avatar} size={44} />
                 <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 truncate font-bold">{k.name}{k.created_at && openedAt - new Date(k.created_at).getTime() < 3 * 864e5 && <span className="rounded-full bg-gold/25 px-2 py-0.5 text-[10px] text-[#7A4D00] dark:text-gold">جديد</span>}</p><p className="text-sm text-muted-foreground">{k.gender === "f" ? "بنت" : "ولد"} · {k.points ?? 0} نجمة</p></div>
-                <Button variant="secondary" size="icon-xl" aria-label={`تعديل ${k.name}`} onClick={() => { setName(k.name); setAvatar(k.avatar || `3d:${AVATARS[0]}`); setGender(k.gender === "f" ? "f" : "m"); setEditFor(k); }}><Pencil /></Button>
+                <Button variant="secondary" size="icon-xl" aria-label={`تعديل ${k.name}`} onClick={() => { setName(k.name); setAvatar(k.avatar || (k.gender === "f" ? GIRL_AVATARS : BOY_AVATARS)[0]); setGender(k.gender === "f" ? "f" : "m"); setEditFor(k); }}><Pencil /></Button>
                 <Button variant="secondary" size="icon-xl" data-tour="students-pin" aria-label={`تغيير رمز ${k.name}`} onClick={() => { setPin(""); setPinFor(k); }}><KeyRound /></Button>
                 <Button variant="ghost" size="icon-xl" aria-label={`حذف ${k.name}`} className="text-destructive" onClick={() => setDelFor(k)}><Trash2 /></Button>
                 </div>
@@ -85,19 +85,12 @@ export default function StudentsPage() {
             <Label>ولد أم بنت؟</Label>
             <div role="radiogroup" aria-label="ولد أم بنت" className="grid grid-cols-2 gap-2">
               {([["m", "ولد 👦"], ["f", "بنت 👧"]] as const).map(([v, l]) => (
-                <button key={v} type="button" role="radio" aria-checked={gender === v} onClick={() => setGender(v)}
+                <button key={v} type="button" role="radio" aria-checked={gender === v} onClick={() => { setGender(v); const other = v === "f" ? BOY_AVATARS : GIRL_AVATARS; if (other.includes(avatar)) setAvatar((v === "f" ? GIRL_AVATARS : BOY_AVATARS)[0]); }}
                   className={cn("h-12 rounded-2xl bg-secondary/60 font-bold transition", gender === v && "bg-primary/20 ring-2 ring-primary")}>{l}</button>
               ))}
             </div>
             <Label>الشكل</Label>
-            <div className="grid grid-cols-6 gap-2">
-              {AVATARS.map((a) => (
-                <button key={a} type="button" aria-label={a} aria-pressed={avatar === `3d:${a}`} onClick={() => setAvatar(`3d:${a}`)}
-                  className={cn("grid aspect-square place-items-center rounded-2xl bg-secondary/60 transition", avatar === `3d:${a}` && "bg-primary/20 ring-2 ring-primary")}>
-                  <KidAvatar value={`3d:${a}`} size={34} />
-                </button>
-              ))}
-            </div>
+            <AvatarPicker key={`${add}-${editFor?.user_id ?? ""}`} gender={gender} value={avatar} onChange={setAvatar} />
             <DialogFooter><Button type="submit" variant="hero" size="lg2" data-tour="students-add-save" disabled={busy || !name.trim() || pin.length < 4}>{busy ? <Loader2 className="animate-spin" /> : "حفظ"}</Button></DialogFooter>
           </form>
         </DialogContent>
@@ -112,19 +105,12 @@ export default function StudentsPage() {
             <Label>ولد أم بنت؟</Label>
             <div role="radiogroup" aria-label="ولد أم بنت" className="grid grid-cols-2 gap-2">
               {([["m", "ولد 👦"], ["f", "بنت 👧"]] as const).map(([v, l]) => (
-                <button key={v} type="button" role="radio" aria-checked={gender === v} onClick={() => setGender(v)}
+                <button key={v} type="button" role="radio" aria-checked={gender === v} onClick={() => { setGender(v); const other = v === "f" ? BOY_AVATARS : GIRL_AVATARS; if (other.includes(avatar)) setAvatar((v === "f" ? GIRL_AVATARS : BOY_AVATARS)[0]); }}
                   className={cn("h-12 rounded-2xl bg-secondary/60 font-bold transition", gender === v && "bg-primary/20 ring-2 ring-primary")}>{l}</button>
               ))}
             </div>
             <Label>الشكل</Label>
-            <div className="grid grid-cols-6 gap-2">
-              {AVATARS.map((a) => (
-                <button key={a} type="button" aria-label={a} aria-pressed={avatar === `3d:${a}`} onClick={() => setAvatar(`3d:${a}`)}
-                  className={cn("grid aspect-square place-items-center rounded-2xl bg-secondary/60 transition", avatar === `3d:${a}` && "bg-primary/20 ring-2 ring-primary")}>
-                  <KidAvatar value={`3d:${a}`} size={34} />
-                </button>
-              ))}
-            </div>
+            <AvatarPicker key={`${add}-${editFor?.user_id ?? ""}`} gender={gender} value={avatar} onChange={setAvatar} />
             <DialogFooter><Button type="submit" variant="hero" size="lg2" disabled={busy || !name.trim()}>{busy ? <Loader2 className="animate-spin" /> : "حفظ"}</Button></DialogFooter>
           </form>
         </DialogContent>

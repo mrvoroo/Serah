@@ -426,6 +426,11 @@ test('تعديل اسم الطفل وصورته الرمزية', () => {
   assert.ok(t.call('updateStudent', { user_id: 'S1', name: 'يوسف أحمد', avatar: '🚀' }, tok.teacher).ok);
   const u = t.g.rows_('Users').find(x => x.user_id === 'S1');
   assert.strictEqual(u.name, 'يوسف أحمد'); assert.strictEqual(u.avatar, '🚀');
+  // الشكل يتحفظ كامل: أيقونة باسمها الطويل، وإيموجي مركّب، ونص عادي يرجع للنجمة
+  const av = (v) => { t.call('updateStudent', { user_id: 'S1', avatar: v }, tok.teacher); return t.g.rows_('Users').find(x => x.user_id === 'S1').avatar; };
+  assert.strictEqual(av('3d:sparkles'), '3d:sparkles'); assert.strictEqual(av('3d:glowing-star'), '3d:glowing-star');
+  assert.strictEqual(av('🕊️'), '🕊️'); assert.strictEqual(av('👨‍👩‍👧‍👦'), '👨‍👩‍👧‍👦'); assert.strictEqual(av('🎀'), '🎀');
+  assert.strictEqual(av('hello'), '🌟'); assert.strictEqual(av('<img>'), '🌟'); assert.strictEqual(av('3d:../x'), '🌟');
   assert.strictEqual(t.call('updateStudent', { user_id: 'T1', name: 'x' }, tok.teacher).error, 'الطالب غير موجود', 'cannot rename staff');
   assert.strictEqual(t.call('updateStudent', { user_id: 'S1', name: ' ' }, tok.teacher).error, 'اكتبي اسم الطفل');
 });

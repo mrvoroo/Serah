@@ -14,7 +14,7 @@ const LECTURES = () => [
 async function mock(page: Page, user: typeof TEACHER) {
   const calls: Call[] = [];
   const lectures = LECTURES();
-  await page.route(/script\.google\.com\/macros/, async (route: Route) => {
+  await page.route(/script\.google\.com\/macros|localhost:3124\/exec/, async (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
     const ok = (data: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
