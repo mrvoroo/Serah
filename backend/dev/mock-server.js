@@ -141,6 +141,15 @@ say({ kind: 'ann', audience: 'student', title: 'تحدي الأسبوع يا {ا
 say({ kind: 'ann', audience: 'all', title: 'أهلًا بيكم في لوحة الإعلانات 📢', body: 'هنا هتلاقوا كل الإعلانات والفيديوهات والملفات. لو فيه لينك يوتيوب أو درايف هيشتغل جوه المنصة على طول.', skip: 3, ends_at: Date.now() + 30 * 864e5 });
 say({ kind: 'msg', audience: 'class', class_id: 'C1', body: 'السلام عليكم يا {الاسم} 🌙 صليت {صلوات_اليوم} صلوات النهارده، وبقالك {أيام_المواظبة} أيام مواظب على الخمس. ربنا يثبتك!\nموقعنا: https://imuntaha.com' });
 
+// ===== تعلّم المنصة =====
+const dev = (a, p) => { const r = JSON.parse(g.handle_(a, p, dTok)); if (!r.ok) console.error('demo learn', a, r.error); return r.data || {}; };
+const ls = [['البداية', 'أول خطوات على المنصة'], ['المحاضرات', 'المحاضرات والواجبات']].map(([title, hint]) => dev('learnSaveSection', { title, hint }).section_id);
+const EVERY = ['student', 'parent', 'teacher', 'admin'];
+dev('learnSaveVideo', { title: 'فيديو تجريبي: الدخول لأول مرة', description: 'فيديو عام للتجربة، هتستبدله بفيديوهاتك.', url: 'https://youtu.be/aqz-KE-bpKQ', audience: EVERY, section_ids: ls });
+dev('learnSaveVideo', { title: 'فيديو تجريبي: للكل ٢', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, section_ids: ls });
+dev('learnSaveVideo', { title: 'فيديو تجريبي: للمعلمات بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['teacher'], section_ids: [ls[0]] });
+dev('learnSaveVideo', { title: 'فيديو تجريبي: للأدمن بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['admin'], section_ids: [ls[1]] });
+
 const md = `# حسابات تجريبية (localhost فقط)
 
 > خادم تجريبي على جهازك (\`backend/dev/mock-server.js\`) — **ليست حسابات حقيقية** ولا تصل للشيت. كل شيء يرجع لأوله عند إعادة تشغيله، والكود الجديد يتغير كل تشغيل.

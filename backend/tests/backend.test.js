@@ -83,7 +83,7 @@ function boot() {
       return { getMimeType: () => (/^img/.test(id) ? 'image/png' : /^pdf/.test(id) ? 'application/pdf' : 'audio/webm'), setSharing() { shared.push(id); }, getName: () => driveNames[id] || '', setTrashed() { trashed.push(id); }, getParents: () => { let i = 0; return { hasNext: () => i < parents.length, next: () => parents[i++] }; } };
     }, getFolderById: () => ({ createFile: (blob) => { saved.push({ ...(blob && blob._b) }); const fid = 'drv' + (++drv); driveNames[fid] = blob && blob._b ? String(blob._b.name || '') : ''; return { getId: () => fid }; } }), Access: {}, Permission: {} }, Logger: { log() {} }, console: { error() {}, log() {} }
   };
-  const g = new Function(...Object.keys(env), code + '\nreturn { weeklyDigest, JUZ_AMMA, pushTick, vapidJwt_, vapid_, handle_, createSuperAdmin, ensureSheet_, rows_, SCHEMA, hashPin_, VERSION, onTelegram_, BTN, oggOpusToWebm_ };')(...Object.values(env));
+  const g = new Function(...Object.keys(env), code + '\nreturn { append_, makeToken_, weeklyDigest, JUZ_AMMA, pushTick, vapidJwt_, vapid_, handle_, createSuperAdmin, ensureSheet_, rows_, SCHEMA, hashPin_, VERSION, onTelegram_, BTN, oggOpusToWebm_ };')(...Object.values(env));
   return { g, sheets, props, mkSheet, slept: () => slept, tg, saved, fetches, shared, lock, drive: env.DriveApp };
 }
 
@@ -2593,6 +2593,89 @@ test('صلاة الأطفال: المعلمة تشوف فصلها بس، وال�
   assert.ok(rep.kids.find(k => k.user_id === 'S1').by.prayer === 2);
   assert.deepStrictEqual(t.call('prayerStar', { user_ids: ['S9'], class_id: 'C2' }, sa).data, { starred: 1, already: 0 });
   assert.match(t.call('inbox', {}, k9).data.messages[0].body, /محافظة على صلاتك/, 'girls get the feminine text');
+});
+
+test('تعلّم المنصة: الفيديو في أكتر من قسم، وكل دور يشوف أقسامه، والتعليق خاص والرد يوصل لصاحبه', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' });
+  const kid = t.login({ user_id: 'S1', pin: '1111' });
+  t.g.append_('Users', { user_id: 'S2b', role: 'student', name: 'سارة', class_id: 'C1', avatar: '', pin_hash: t.g.hashPin_('5555'), active: true, created_at: 'x' });
+  const k2 = t.login({ user_id: 'S2b', pin: '5555' });
+  t.g.append_('Users', { user_id: 'PX', role: 'parent', name: 'ولي', class_id: '', avatar: '', pin_hash: '', active: true, created_at: 'x' });
+  const par = t.g.makeToken_(t.g.rows_('Users').find(u => u.user_id === 'PX'));
+  const YT = 'https://youtu.be/dQw4w9WgXcQ?si=abc', DR = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing&resourcekey=0-abc';
+  // الإدارة للمطوّر بس
+  ['learnAdmin', 'learnInbox', 'learnCheck', 'learnSaveVideo', 'learnDeleteVideo', 'learnSaveSection', 'learnDeleteSection', 'learnSort', 'learnOrder', 'learnReply', 'learnDeleteComment'].forEach(a => [kid, adm, par].forEach(u => assert.match(t.call(a, { url: YT, title: 'x' }, u).error, /صلاحية/, a)));
+  const sec = (p) => t.call('learnSaveSection', p, sa).data.section_id;
+  const first = sec({ title: 'البداية' }), lec = sec({ title: 'المحاضرات' });
+  const ALL = ['student', 'parent', 'teacher', 'admin'], save = (p) => t.call('learnSaveVideo', { audience: ALL, title: 'x', url: YT, ...p }, sa);
+  // اللينكات
+  ['https://evil.com/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)', 'https://drive.google.com.evil.com/file/d/1AbCdEfGhIjKlMnOp', '', 'dQw4w9WgXcQ'].forEach(u => assert.match(save({ url: u }).error, /يوتيوب أو جوجل درايف/, u));
+  assert.match(save({ url: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp' }).error, /فولدر/);
+  [[], ['superadmin'], undefined].forEach(audience => assert.match(save({ audience }).error, /يظهر لمين/));
+  const v1 = save({ title: 'للكل', section_ids: [first, lec] }).data.video_id;
+  const v2 = save({ title: 'أدمن بس', url: DR, audience: ['admin', 'hacker'], section_ids: [lec] }).data.video_id;
+  const v3 = save({ title: 'معلمات بس', audience: ['teacher'], section_ids: [lec] }).data.video_id;
+  const v4 = save({ title: 'أطفال وأولياء أمور', audience: ['student', 'parent'], section_ids: [first] }).data.video_id;
+  const tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
+  const of = (u) => t.call('learn', {}, u).data, see = (u) => of(u).videos.map(v => v.video_id).sort();
+  assert.deepStrictEqual(see(kid), [v1, v4].sort()); assert.deepStrictEqual(see(par), [v1, v4].sort());
+  assert.deepStrictEqual(see(tch), [v1, v3].sort(), 'plain teacher does not see admin videos');
+  assert.deepStrictEqual(see(adm), [v1, v2].sort(), 'admin is its own type');
+  assert.deepStrictEqual(see(sa), [v1, v2, v3, v4].sort());
+  // القسم ما فيهوش غير اللي يخص المستخدم، ولو مفيش ما يظهرش
+  assert.deepStrictEqual(of(kid).sections.map(s => s.videos), [[v1, v4], [v1]]);
+  save({ video_id: v1, title: 'للكل', audience: ['admin'], section_ids: [first, lec] });
+  assert.deepStrictEqual(of(tch).sections.map(s => s.title), ['المحاضرات']);
+  save({ video_id: v1, title: 'الدخول', section_ids: [first, lec] });
+  const d = of(adm).videos.find(v => v.video_id === v2); assert.strictEqual(d.kind, 'drive'); assert.strictEqual(d.ref, '1AbCdEfGhIjKlMnOp'); assert.strictEqual(d.rkey, '0-abc');
+  // فيديو موجود يتضاف لقسم جديد بترتيب محدد، وتعديله ما يغيّرش ترتيبه
+  const fresh = sec({ title: 'جديد', videos: [v4, v1, v1, 'nope'] });
+  save({ video_id: v4, title: 'تعديل', audience: ['student'], section_ids: [fresh] });
+  assert.deepStrictEqual(of(kid).sections.find(s => s.section_id === fresh).videos, [v4, v1]);
+  t.call('learnSort', { ids: [fresh, lec, first] }, sa);
+  assert.deepStrictEqual(of(kid).sections.map(s => s.title), ['جديد', 'المحاضرات', 'البداية']);
+  // ترتيب خاص بنوع حساب: عند الأطفال بس، والباقي على الأساسي
+  const vids = (u) => of(u).sections.find(s => s.section_id === fresh).videos, order = (...orders) => t.call('learnOrder', { orders }, sa);
+  save({ video_id: v4, title: 'تعديل', audience: ['student', 'parent'], section_ids: [fresh] });
+  assert.ok(order({ role: 'student', section_id: fresh, ids: [v1, v4, 'nope', v1] }).ok);
+  assert.deepStrictEqual(vids(kid), [v1, v4]); assert.deepStrictEqual(vids(par), [v4, v1]);
+  // فيديو جديد ييجي في الآخر، والأساسي يتغير من غير ما يلمس الخاص
+  const v5 = save({ title: 'جديد', section_ids: [fresh] }).data.video_id;
+  assert.deepStrictEqual(vids(kid), [v1, v4, v5]);
+  assert.ok(order({ role: '', section_id: fresh, ids: [v5] }).ok);
+  assert.deepStrictEqual(vids(par), [v5, v4, v1], 'omitted videos are kept'); assert.deepStrictEqual(vids(kid), [v1, v4, v5]);
+  assert.deepStrictEqual(t.call('learnAdmin', {}, sa).data.sections.find(s => s.section_id === fresh).orders, { student: [v1, v4] });
+  assert.ok(order({ role: 'student', section_id: fresh, ids: null }).ok); assert.deepStrictEqual(vids(kid), [v5, v4, v1], 'back to the base order');
+  assert.match(order({ role: 'hacker', section_id: fresh, ids: [v1] }).error, /غير معروف/); assert.match(order({ role: '', section_id: 'x', ids: [] }).error, /القسم/);
+  t.call('learnDeleteVideo', { video_id: v5 }, sa);
+  // التعليقات: خاصة
+  assert.match(t.call('learnComment', { video_id: v2, body: 'x' }, tch).error, /غير موجود/, 'not for her account type');
+  assert.ok(t.call('learnComment', { video_id: v1, body: 'مش فاهم الخطوة دي' }, kid).ok);
+  assert.deepStrictEqual(t.call('learnThread', { video_id: v1 }, k2).data, []);
+  assert.deepStrictEqual(t.call('learnThread', { video_id: v1, user_id: 'S1' }, k2).data, [], 'user_id ignored for non developers');
+  assert.deepStrictEqual(t.call('learnThread', { video_id: v1, user_id: 'S1' }, adm).data, []);
+  assert.match(t.call('learnThread', { video_id: v2 }, par).error, /غير موجود/);
+  assert.strictEqual(t.call('learnAdmin', {}, sa).data.unread, 1);
+  const box = t.call('learnInbox', {}, sa).data; assert.strictEqual(box.length, 1); assert.strictEqual(box[0].name, 'يوسف'); assert.strictEqual(box[0].unread, 1);
+  assert.strictEqual(t.call('learnThread', { video_id: v1, user_id: 'S1' }, sa).data.length, 1);
+  assert.strictEqual(t.call('learnAdmin', {}, sa).data.unread, 0, 'opening marks seen');
+  assert.match(t.call('learnReply', { video_id: v1, user_id: 'S2b', body: 'x' }, sa).error, /التعليق غير موجود/);
+  assert.ok(t.call('learnReply', { video_id: v1, user_id: 'S1', body: 'اضغط على الزرار' }, sa).ok);
+  assert.strictEqual(of(kid).videos.find(v => v.video_id === v1).unread, 1);
+  assert.match(t.call('inbox', {}, kid).data.messages[0].body, /رد على تعليقك على فيديو «الدخول»[^]*اضغط على الزرار/);
+  // «عرض كـ» ما يعلّمش الرد مقروء وما يكتبش
+  const imp = t.call('viewAs', { user_id: 'S1' }, sa).data.token;
+  assert.strictEqual(t.call('learnThread', { video_id: v1 }, imp).data.length, 2); assert.strictEqual(of(kid).videos.find(v => v.video_id === v1).unread, 1);
+  assert.match(t.call('learnComment', { video_id: v1, body: 'x' }, imp).error, /المعاينة/);
+  const th = t.call('learnThread', { video_id: v1 }, kid).data; assert.deepStrictEqual(th.map(c => c.mine), [true, false]);
+  assert.strictEqual(of(kid).videos.find(v => v.video_id === v1).unread, 0);
+  // الإخفاء والمسح
+  save({ video_id: v1, title: 'الدخول', section_ids: [first, lec, fresh], visible: false });
+  assert.ok(!of(kid).videos.some(v => v.video_id === v1)); assert.match(t.call('learnThread', { video_id: v1 }, kid).error, /غير موجود/);
+  assert.ok(t.call('learnDeleteSection', { section_id: first }, sa).ok); assert.strictEqual(t.call('learnAdmin', {}, sa).data.videos.length, 4, 'videos stay in the library');
+  assert.ok(t.call('learnDeleteVideo', { video_id: v1 }, sa).ok);
+  assert.strictEqual(t.g.rows_('LearnComments').length, 0); assert.ok(!t.g.rows_('LearnSections').some(s => String(s.videos).includes(v1)));
 });
 
 for (const [name, fn] of tests) {

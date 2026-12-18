@@ -37,6 +37,7 @@ const TILES: { href: string; label: string; icon: Icon3DName; tone: string }[] =
   { href: "/kid/certificates/", label: "شهاداتي", icon: "medal1", tone: "from-[#EAB308] to-[#A16207]" },
   { href: "/kid/games/", label: "الألعاب", icon: "game", tone: "from-[#EC4899] to-[#7C3AED]" },
   { href: "/kid/names/", label: "أسماء الله الحسنى", icon: "sparkles", tone: "from-[#3A2A8F] to-[#120A30]" },
+  { href: "/kid/learn/", label: "تعلّم المنصة", icon: "cap", tone: "from-[#0EA5E9] to-[#4338CA]" },
 ];
 
 export default function KidHome() {
