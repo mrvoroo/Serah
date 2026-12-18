@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Bot, CheckCircle2, Eye, Loader2, Lock, RefreshCw, Stethoscope, XCircle } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Bot, CheckCircle2, Eye, Loader2, Lock, RefreshCw, Stethoscope, XCircle } from "lucide-react";
 import { api, type Role } from "@/lib/api";
 import { useApi, invalidate } from "@/hooks/use-api";
 import { startViewAs } from "@/lib/view-as";
@@ -88,6 +89,8 @@ export default function AdminHome() {
           <p className="text-sm text-muted-foreground">{h ? `الخلفية: النسخة ${h.version}` : "جاري التحميل…"}</p></div></div>
         <Button variant="secondary" size="lg2" onClick={refresh} aria-label="تحديث"><RefreshCw /> تحديث</Button>
       </div>
+
+      <Link href="/teacher/learn-manage/" className={cn(card, "flex items-center gap-3 font-bold transition active:scale-[0.98]")}><Icon3D name="cap" size={40} /><span className="flex-1">إدارة فيديوهات «تعلّم المنصة»<span className="block text-sm font-normal text-muted-foreground">إضافة فيديوهات وأقسام، والرد على التعليقات</span></span><ArrowLeft className="size-5" /></Link>
 
       {/* معاينة سريعة بعين كل دور */}
       <section aria-labelledby="viewas-h" className={card}>

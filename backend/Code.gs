@@ -68,7 +68,12 @@ const SCHEMA = {
   FamilyDeeds:  ['deed_id', 'parent_id', 'kid_id', 'deed', 'note', 'day', 'stars', 'at'],
   Challenges:   ['ch_id', 'class_id', 'title', 'season', 'unit', 'goal', 'starts', 'ends', 'active', 'created_by', 'created_at'],
   ChallengeLog: ['key', 'ch_id', 'user_id', 'day', 'count', 'at'],
-  TourProgress: ['user_id', 'data', 'updated_at']
+  TourProgress: ['user_id', 'data', 'updated_at'],
+  // «تعلّم المنصة»: الأقسام (videos = معرّفات الفيديوهات بالترتيب، فالفيديو الواحد ينفع يبقى في أكتر من قسم)، والفيديوهات، والتعليقات
+  // تعليق = خاص بين صاحبه (user_id) والمطوّر بس. seen = الطرف التاني شافه
+  LearnSections:['section_id', 'title', 'hint', 'videos', 'sort', 'visible', 'created_at', 'orders'],
+  LearnVideos:  ['video_id', 'title', 'description', 'kind', 'ref', 'rkey', 'audience', 'visible', 'created_by', 'created_at'],
+  LearnComments:['comment_id', 'video_id', 'user_id', 'by', 'body', 'at', 'seen']
 };
 const MAX_BOT_DOWNLOAD = 20 * 1024 * 1024; // حد تنزيل البوت من تيليجرام (20MB)
 
@@ -4635,4 +4640,229 @@ Object.assign(ACTIONS, {
     if (done.length) pushUsers_(done, { kind: 'msg', title: 'رسالة من ' + teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' 💌', body: 'ما شاء الله! نجمة تحفيز على صلاتك 🌟', url: '/' });
     return { starred: done.length, already: kids.length - done.length };
   }
+});
+
+/* ============ تعلّم المنصة: فيديوهات الشرح ============
+ * المطوّر بس بيضيف ويرتّب ويشوف التعليقات ويرد. كل فيديو بيتحدد يظهر لأنهي نوع حسابات، والقسم يظهر لو فيه فيديو للمستخدم، وكل واحد يشوف تعليقاته هو بس. */
+const LEARN_AUD = ['student', 'parent', 'teacher', 'admin'];
+Object.assign(POLICY, {
+  learn: { min: 'student', parent: 1 }, learnThread: { min: 'student', parent: 1 }, learnComment: { min: 'student', parent: 1, write: 1 },
+  learnAdmin: { min: 'superadmin' }, learnCheck: { min: 'superadmin' },
+  learnSaveVideo: { min: 'superadmin', write: 1, audit: 1 }, learnDeleteVideo: { min: 'superadmin', write: 1, audit: 1 },
+  learnSaveSection: { min: 'superadmin', write: 1, audit: 1 }, learnDeleteSection: { min: 'superadmin', write: 1, audit: 1 },
+  learnSort: { min: 'superadmin', write: 1 }, learnOrder: { min: 'superadmin', write: 1, audit: 1 },
+  learnInbox: { min: 'superadmin' }, learnReply: { min: 'superadmin', write: 1 }, learnDeleteComment: { min: 'superadmin', write: 1, audit: 1 }
+});
+// لينك يوتيوب أو ملف درايف ← { kind, ref, rkey }، وأي حاجة تانية مرفوضة برسالة واضحة
+function learnLink_(url) {
+  const s = String(url || '').trim().slice(0, 500);
+  if (/^https?:\/\//.test(s)) { const y = youtubeId_(s); if (y) return { kind: 'youtube', ref: y, rkey: '' }; }
+  if (/^https:\/\/drive\.google\.com\/(drive\/)?(u\/\d+\/)?(folders|drive)/.test(s)) throw new Error('ده لينك فولدر. افتح الفيديو نفسه في درايف وانسخ اللينك بتاعه');
+  const m = s.match(/^https:\/\/drive\.google\.com\/(?:file\/(?:u\/\d+\/)?d\/|(?:open|uc)\?(?:[^#]*&)?id=)([A-Za-z0-9_-]{10,100})/);
+  if (!m) throw new Error('حط لينك فيديو من يوتيوب أو جوجل درايف');
+  const k = s.match(/[?&]resourcekey=([A-Za-z0-9_-]{1,60})/);
+  return { kind: 'drive', ref: m[1], rkey: k ? k[1] : '' };
+}
+function learnIds_(v) { return String(v || '').split(',').map(x => x.trim()).filter(Boolean); }
+// الترتيب الخاص بنوع حساب (orders = {"student":[...]}): فوق الترتيب الأساسي، وأي فيديو مش متذكر فيه ييجي في الآخر
+function learnOrders_(s) {
+  let o = null; try { o = JSON.parse(String(s.orders || '')); } catch (e) { /* مفيش ترتيب خاص */ }
+  const out = {}; LEARN_AUD.forEach(a => { if (o && Array.isArray(o[a]) && o[a].length) out[a] = o[a].map(String); });
+  return out;
+}
+function learnApply_(base, own) { return own ? own.filter((x, i) => base.indexOf(x) >= 0 && own.indexOf(x) === i).concat(base.filter(x => own.indexOf(x) < 0)) : base; }
+function learnSections_() { return rows_('LearnSections').sort(bySort_); }
+function learnSees_(v, me) { return truthy_(v.visible) && (me.role === 'superadmin' || learnIds_(v.audience).indexOf(me.role) >= 0); }
+function learnVideoOut_(v) { return { video_id: v.video_id, title: String(v.title), description: String(v.description || ''), kind: v.kind, ref: String(v.ref), rkey: String(v.rkey || ''), created_at: v.created_at }; }
+// الفيديوهات اللي المستخدم يقدر يشوفها (ظاهرة، وموجهة لنوع حسابه، وفي قسم ظاهر)
+function learnVisible_(me) {
+  const vids = {}; rows_('LearnVideos').forEach(v => { if (learnSees_(v, me)) vids[v.video_id] = v; });
+  const sections = learnSections_().filter(s => truthy_(s.visible))
+    .map(s => ({ section_id: s.section_id, title: String(s.title), hint: String(s.hint || ''), videos: learnApply_(learnIds_(s.videos), learnOrders_(s)[me.role]).filter(i => vids[i]) })).filter(s => s.videos.length);
+  const used = {}; sections.forEach(s => s.videos.forEach(i => { used[i] = 1; }));
+  return { sections, videos: Object.keys(vids).filter(i => used[i]).map(i => vids[i]) };
+}
+function learnCommentsOut_(list, users) { return list.map(c => ({ comment_id: c.comment_id, body: String(c.body), at: c.at, mine: c.by === c.user_id, by: users[c.by] ? (c.by === c.user_id ? String(users[c.by].name) : teacherTitle_(users[c.by])) : 'المنتهى' })); }
+function learnMarkSeen_(list) { if (list.length) withLock_(() => list.forEach(c => update_('LearnComments', 'comment_id', c.comment_id, { seen: true }))); }
+
+Object.assign(ACTIONS, {
+  learn: (p, me) => {
+    const v = learnVisible_(me), unread = {};
+    rows_('LearnComments').forEach(c => { if (c.user_id === me.user_id && c.by !== me.user_id && !truthy_(c.seen)) unread[c.video_id] = (unread[c.video_id] || 0) + 1; });
+    return { sections: v.sections, videos: v.videos.map(x => Object.assign(learnVideoOut_(x), { unread: unread[x.video_id] || 0 })) };
+  },
+
+  // تعليقاتي أنا على الفيديو وردود المطوّر عليها. المطوّر بس يقدر يفتح محادثة حد تاني (user_id)
+  learnThread: (p, me) => {
+    const dev = me.role === 'superadmin', vid = String(p.video_id || ''), uid = dev ? String(p.user_id || '') : me.user_id;
+    if (!dev && !learnVisible_(me).videos.some(v => v.video_id === vid)) throw new Error('الفيديو غير موجود');
+    const list = rows_('LearnComments').filter(c => c.video_id === vid && c.user_id === uid).slice(-100);
+    if (!me.imp) learnMarkSeen_(list.filter(c => !truthy_(c.seen) && (dev ? c.by === uid : c.by !== uid)));
+    const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    return learnCommentsOut_(list, users);
+  },
+
+  learnComment: (p, me) => {
+    if (me.role === 'superadmin') throw new Error('الرد من «التعليقات» في إدارة الفيديوهات');
+    const body = String(p.body || '').trim().slice(0, 500);
+    if (!body) throw new Error('اكتب تعليقك');
+    const v = learnVisible_(me).videos.find(x => x.video_id === String(p.video_id || ''));
+    if (!v) throw new Error('الفيديو غير موجود');
+    rate_('lc:' + me.user_id, 30, 3600);
+    const c = withLock_(() => append_('LearnComments', { comment_id: id_('LC'), video_id: v.video_id, user_id: me.user_id, by: me.user_id, body, at: now_(), seen: false }));
+    // إشعار للمطوّر (مرة كل ٥ دقايق مهما كترت التعليقات)
+    try {
+      const cache = CacheService.getScriptCache(), users = rows_('Users');
+      if (!cache.get('lcn')) { cache.put('lcn', '1', 300); const u = users.find(x => x.user_id === me.user_id) || {}; pushUsers_(users.filter(x => x.role === 'superadmin' && !inactive_(x)).map(x => x.user_id), { kind: 'msg', title: 'تعليق جديد من ' + String(u.name || ''), body: pushText_('«' + v.title + '»: ' + body), url: '/teacher/learn-manage/?tab=comments' }); }
+    } catch (e) { console.error(e); }
+    return { comment_id: c.comment_id };
+  },
+
+  // ===== للمطوّر =====
+  learnAdmin: () => {
+    const secs = learnSections_(), unread = rows_('LearnComments').filter(c => c.by === c.user_id && !truthy_(c.seen)).length;
+    return {
+      unread,
+      sections: secs.map(s => ({ section_id: s.section_id, title: String(s.title), hint: String(s.hint || ''), visible: truthy_(s.visible), videos: learnIds_(s.videos), orders: learnOrders_(s) })),
+      videos: rows_('LearnVideos').slice().reverse().map(v => Object.assign(learnVideoOut_(v), { audience: learnIds_(v.audience), visible: truthy_(v.visible), section_ids: secs.filter(s => learnIds_(s.videos).indexOf(v.video_id) >= 0).map(s => s.section_id) }))
+    };
+  },
+
+  // فحص اللينك من غير حساب جوجل (زي المستخدم بالظبط): متاح للكل ولا لأ، واسم الفيديو
+  learnCheck: (p, me) => {
+    const l = learnLink_(p.url);
+    rate_('lchk:' + me.user_id, 100, 3600);
+    const out = Object.assign({ ok: null, title: '', note: '' }, l);
+    try {
+      if (l.kind === 'youtube') {
+        const r = UrlFetchApp.fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + l.ref), { muteHttpExceptions: true }), code = r.getResponseCode();
+        if (code === 200) { out.ok = true; out.title = String(JSON.parse(r.getContentText()).title || '').slice(0, 100); }
+        else if ([400, 401, 403, 404].indexOf(code) >= 0) { out.ok = false; out.note = code === 401 || code === 403 ? 'الفيديو خاص أو ممنوع عرضه بره يوتيوب. خليه «غير مُدرج» واسمح بالتضمين' : 'الفيديو مش موجود على يوتيوب'; }
+      } else {
+        const key = prop_('DRIVE_API_KEY'), h = { Referer: siteOrigin_() + '/' };
+        if (l.rkey) h['X-Goog-Drive-Resource-Keys'] = l.ref + '/' + l.rkey;
+        if (key) {
+          const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + l.ref + '?fields=name,mimeType&supportsAllDrives=true&key=' + encodeURIComponent(key), { headers: h, muteHttpExceptions: true }), code = r.getResponseCode();
+          if (code === 200) {
+            const f = JSON.parse(r.getContentText());
+            out.ok = /^video\//.test(String(f.mimeType)); out.title = String(f.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 100);
+            if (!out.ok) out.note = 'الملف ده مش فيديو';
+          } else if (code === 404) { out.ok = false; out.note = 'الفيديو مقفول. من درايف: مشاركة ← أي شخص لديه الرابط ← عارض'; }
+        }
+      }
+    } catch (e) { console.error(e); }
+    if (out.ok === null) out.note = 'ماقدرتش أتأكد إن الفيديو متاح للكل، راجع إعدادات المشاركة';
+    return out;
+  },
+
+  learnSaveVideo: (p, me) => {
+    const title = String(p.title || '').trim().replace(/\s+/g, ' ').slice(0, 100), description = String(p.description || '').trim().slice(0, 1000);
+    if (!title) throw new Error('اكتب اسم الفيديو');
+    const aud = LEARN_AUD.filter(a => Array.isArray(p.audience) && p.audience.indexOf(a) >= 0);
+    if (!aud.length) throw new Error('اختار الفيديو يظهر لمين');
+    const l = learnLink_(p.url), want = (Array.isArray(p.section_ids) ? p.section_ids : []).map(String);
+    return withLock_(() => {
+      const row = { title, description, kind: l.kind, ref: l.ref, rkey: l.rkey, audience: aud.join(','), visible: p.visible !== false };
+      let id = String(p.video_id || '');
+      if (id) { if (!rows_('LearnVideos').some(v => v.video_id === id)) throw new Error('الفيديو غير موجود'); update_('LearnVideos', 'video_id', id, row); }
+      else { id = id_('LV'); append_('LearnVideos', Object.assign({ video_id: id, created_by: me.user_id, created_at: now_() }, row)); }
+      // الأقسام: يتضاف في آخر القسم الجديد، ويتشال من اللي اتلغى، وترتيبه في الباقي زي ما هو
+      learnSections_().forEach(s => {
+        const ids = learnIds_(s.videos), has = ids.indexOf(id) >= 0, on = want.indexOf(String(s.section_id)) >= 0;
+        if (has !== on) update_('LearnSections', 'section_id', s.section_id, { videos: (on ? ids.concat(id) : ids.filter(x => x !== id)).join(',') });
+      });
+      return { video_id: id };
+    });
+  },
+
+  learnDeleteVideo: (p) => withLock_(() => {
+    const id = String(p.video_id || '');
+    if (!rows_('LearnVideos').some(v => v.video_id === id)) throw new Error('الفيديو غير موجود');
+    learnSections_().forEach(s => { const ids = learnIds_(s.videos); if (ids.indexOf(id) >= 0) update_('LearnSections', 'section_id', s.section_id, { videos: ids.filter(x => x !== id).join(',') }); });
+    rows_('LearnComments').filter(c => c.video_id === id).forEach(c => remove_('LearnComments', 'comment_id', c.comment_id));
+    remove_('LearnVideos', 'video_id', id);
+    return true;
+  }),
+
+  learnSaveSection: (p) => {
+    const title = String(p.title || '').trim().replace(/\s+/g, ' ').slice(0, 60), hint = String(p.hint || '').trim().replace(/\s+/g, ' ').slice(0, 150);
+    if (!title) throw new Error('اكتب اسم القسم');
+    return withLock_(() => {
+      const all = learnSections_(), row = { title, hint, visible: p.visible !== false };
+      let id = String(p.section_id || '');
+      if (id) { if (!all.some(s => s.section_id === id)) throw new Error('القسم غير موجود'); }
+      else id = '';
+      if (Array.isArray(p.videos)) {
+        const have = {}; rows_('LearnVideos').forEach(v => { have[v.video_id] = 1; });
+        row.videos = p.videos.map(String).filter((v, i, a) => have[v] && a.indexOf(v) === i).join(',');
+      }
+      if (id) update_('LearnSections', 'section_id', id, row);
+      else { id = id_('LS'); append_('LearnSections', Object.assign({ section_id: id, videos: '', sort: all.reduce((m, s) => Math.max(m, Number(s.sort) || 0), 0) + 1, created_at: now_() }, row)); }
+      return { section_id: id };
+    });
+  },
+
+  // مسح القسم ما بيمسحش الفيديوهات (بتفضل في المكتبة)
+  learnDeleteSection: (p) => withLock_(() => {
+    const id = String(p.section_id || '');
+    if (!rows_('LearnSections').some(s => s.section_id === id)) throw new Error('القسم غير موجود');
+    remove_('LearnSections', 'section_id', id);
+    return true;
+  }),
+
+  learnSort: (p) => withLock_(() => { reorder_('LearnSections', 'section_id', p.ids); return true; }),
+
+  // ترتيب الفيديوهات جوه الأقسام: role فاضي = الأساسي لكل الناس، أو نوع حساب = ترتيب خاص بيه (ids = null يرجّعه للأساسي)
+  learnOrder: (p) => {
+    const list = (Array.isArray(p.orders) ? p.orders : []).slice(0, 200);
+    if (!list.length) throw new Error('مفيش ترتيب جديد');
+    return withLock_(() => {
+      const secs = {}; learnSections_().forEach(s => { secs[s.section_id] = { base: learnIds_(s.videos), own: learnOrders_(s) }; });
+      const touched = {};
+      list.forEach(o => {
+        const s = secs[String(o && o.section_id)], role = String((o && o.role) || '');
+        if (!s) throw new Error('القسم غير موجود');
+        if (role && LEARN_AUD.indexOf(role) < 0) throw new Error('نوع حساب غير معروف');
+        const ids = Array.isArray(o.ids) ? o.ids.map(String).filter((x, i, a) => s.base.indexOf(x) >= 0 && a.indexOf(x) === i) : null;
+        if (!role) { if (ids) s.base = learnApply_(s.base, ids); }
+        else if (ids && ids.length) s.own[role] = ids; else delete s.own[role];
+        touched[String(o.section_id)] = 1;
+      });
+      Object.keys(touched).forEach(id => update_('LearnSections', 'section_id', id, { videos: secs[id].base.join(','), orders: Object.keys(secs[id].own).length ? JSON.stringify(secs[id].own) : '' }));
+      return true;
+    });
+  },
+
+  // كل المحادثات على الفيديوهات: الجديد الأول
+  learnInbox: () => {
+    const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    const vids = {}; rows_('LearnVideos').forEach(v => { vids[v.video_id] = v; });
+    const by = {};
+    rows_('LearnComments').forEach(c => {
+      const u = users[c.user_id], v = vids[c.video_id];
+      if (!u || !v) return;
+      const k = c.video_id + ':' + c.user_id, t = by[k] || (by[k] = { video_id: c.video_id, video: String(v.title), user_id: c.user_id, name: u.name, avatar: u.avatar, role: u.role, last: '', at: '', unread: 0, answered: false });
+      t.last = String(c.body).slice(0, 100); t.at = c.at; t.answered = c.by !== c.user_id;
+      if (c.by === c.user_id && !truthy_(c.seen)) t.unread++;
+    });
+    return Object.keys(by).map(k => by[k]).sort((a, b) => (b.unread > 0) - (a.unread > 0) || String(b.at).localeCompare(String(a.at)));
+  },
+
+  // الرد: يظهر تحت الفيديو لصاحب التعليق بس، ويوصله كمان في «رسائلي» + إشعار
+  learnReply: (p, me) => {
+    const body = String(p.body || '').trim().slice(0, 1000), vid = String(p.video_id || ''), uid = String(p.user_id || '');
+    if (!body) throw new Error('اكتب الرد');
+    const v = rows_('LearnVideos').find(x => x.video_id === vid);
+    if (!v || !rows_('LearnComments').some(c => c.video_id === vid && c.user_id === uid)) throw new Error('التعليق غير موجود');
+    withLock_(() => {
+      append_('LearnComments', { comment_id: id_('LC'), video_id: vid, user_id: uid, by: me.user_id, body, at: now_(), seen: false });
+      append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: 'user', class_id: '', user_id: uid, body: 'رد على تعليقك على فيديو «' + v.title + '» 🎬\n' + body, popup: true, by: me.user_id, at: now_(), ref: '' });
+      bumpMsgVer_();
+    });
+    const u = rows_('Users').find(x => x.user_id === uid) || {}, base = u.role === 'student' ? '/kid' : u.role === 'parent' ? '/parent' : '/teacher';
+    pushUsers_([uid], { kind: 'msg', title: 'رد على تعليقك 🎬', body: pushText_(body), url: base + '/learn/?v=' + vid });
+    return true;
+  },
+
+  learnDeleteComment: (p) => withLock_(() => { remove_('LearnComments', 'comment_id', String(p.comment_id || '')); return true; })
 });

@@ -40,6 +40,7 @@ const TILES: { href: string; label: string; icon: Icon3DName; tone: string }[] =
   { href: "/parent/quran/", label: "القرآن الكريم", icon: "open-book", tone: "from-[#1FA37F] to-[#0E6B52]" },
   { href: "/kid/journey/", label: "رحلة الأنبياء", icon: "rocket", tone: "from-[#7B5CFF] to-[#4B2FD1]" },
   { href: "/kid/names/", label: "أسماء الله الحسنى", icon: "sparkles", tone: "from-[#3A2A8F] to-[#120A30]" },
+  { href: "/parent/learn/", label: "تعلّم المنصة", icon: "cap", tone: "from-[#0EA5E9] to-[#4338CA]" },
 ];
 const HW: Record<string, string> = { "": "لم يسلّم بعد", done: "سلّمه — ينتظر المعلمة", approved: "اعتمدته المعلمة ✓", returned: "أعادته المعلمة للتعديل" };
 
