@@ -11,6 +11,7 @@ import { ROLE_LABEL, stopViewAs, viewAsInfo } from "@/lib/view-as";
 import { useRequireRole } from "@/components/kid/kid-shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useHomeOrder } from "@/hooks/use-home-order";
 import { cn, teacherTitle } from "@/lib/utils";
 import { EncouragementCloud } from "@/components/teacher/encouragement-cloud";
 import { BrandMark } from "@/components/brand-logo";
@@ -25,9 +26,11 @@ const SECTION_ICON: Record<SectionId, LucideIcon> = { lessons: Mic, kids: Users,
 const TABS: Tab[] = [{ id: "home", href: "/teacher/", label: "الرئيسية", icon: Home }, ...SECTIONS.map((s) => ({ id: s.id, href: s.href, label: s.short, icon: SECTION_ICON[s.id] }))];
 
 function Tabs({ active, where }: { active?: Tab["id"]; where: "top" | "bottom" }) {
+  // نفس ترتيب كروت الرئيسية، و«الرئيسية» دايمًا الأول
+  const order = useHomeOrder();
   return (
     <>
-      {TABS.map((t) => {
+      {[TABS[0], ...order("home", TABS.slice(1), (t) => t.href)].map((t) => {
         const on = active === t.id, Icon = t.icon;
         return (
           <Link key={t.id} href={t.href} onClick={guardNav(t.href)} aria-current={on ? "page" : undefined}

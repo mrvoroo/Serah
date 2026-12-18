@@ -94,7 +94,7 @@ function Inner() {
           </ul>
         </>
       ) : tab === "order" ? (
-        <OrderTab sections={d.sections} videos={d.videos} views={AUD} drafts={drafts} setDrafts={setDrafts} busy={busy}
+        <OrderTab sections={d.sections} sectionOrders={d.sectionOrders} videos={d.videos} views={AUD} drafts={drafts} setDrafts={setDrafts} busy={busy}
           onSave={async () => { if (await run(() => api("learnOrder", { orders: toOrders(drafts) }), "الترتيب اتحفظ")) setDrafts({}); }} />
       ) : (
         <>

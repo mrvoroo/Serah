@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { session } from "@/lib/api";
+import { useHomeOrder } from "@/hooks/use-home-order";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { Icon3D } from "@/components/icon3d";
 import { BlurFade } from "@/components/ui/blur-fade";
@@ -15,7 +16,8 @@ export function SectionScreen({ id }: { id: SectionId }) {
   const hydrated = useHydrated();
   const role = hydrated ? session.user()?.role : undefined;
   const live = useLiveReady();
-  const items = visibleItems(s, role, live);
+  const order = useHomeOrder();
+  const items = order(id, visibleItems(s, role, live), (it) => it.href);
   return (
     <div className="flex flex-col gap-4">
       <div className={`relative flex items-center gap-4 overflow-hidden rounded-[28px] bg-gradient-to-l ${s.tone} p-5 text-white shadow-soft`}>

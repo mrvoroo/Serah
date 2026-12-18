@@ -9,6 +9,8 @@ import { invalidate, useApi } from "@/hooks/use-api";
 import { Father, Mother } from "@/components/family";
 import { KidAvatar } from "@/components/kid/kid-avatar";
 import { Icon3D, type Icon3DName } from "@/components/icon3d";
+import { useHomeOrder } from "@/hooks/use-home-order";
+import { PARENT_TILES } from "@/lib/home-order";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,14 +36,6 @@ const KID_TILES: { href: string; label: string; icon: Icon3DName; tone: string }
   { href: "/parent/deeds/", label: "لوحة الأعمال الصالحة", icon: "gift", tone: "from-[#F43F5E] to-[#9F1239]" },
   { href: "/parent/certificates/", label: "الشهادات", icon: "medal1", tone: "from-[#EAB308] to-[#A16207]" },
 ];
-const TILES: { href: string; label: string; icon: Icon3DName; tone: string }[] = [
-  { href: "/parent/prayer/", label: "جدول صلاتي", icon: "mosque", tone: "from-[#1E8C72] to-[#0B4A3E]" },
-  { href: "/parent/azkar/", label: "أذكار الصباح والمساء", icon: "sun", tone: "from-[#F59E0B] to-[#C2410C]" },
-  { href: "/parent/quran/", label: "القرآن الكريم", icon: "open-book", tone: "from-[#1FA37F] to-[#0E6B52]" },
-  { href: "/kid/journey/", label: "رحلة الأنبياء", icon: "rocket", tone: "from-[#7B5CFF] to-[#4B2FD1]" },
-  { href: "/kid/names/", label: "أسماء الله الحسنى", icon: "sparkles", tone: "from-[#3A2A8F] to-[#120A30]" },
-  { href: "/parent/learn/", label: "تعلّم المنصة", icon: "cap", tone: "from-[#0EA5E9] to-[#4338CA]" },
-];
 const HW: Record<string, string> = { "": "لم يسلّم بعد", done: "سلّمه — ينتظر المعلمة", approved: "اعتمدته المعلمة ✓", returned: "أعادته المعلمة للتعديل" };
 
 function last7() {
@@ -51,6 +45,7 @@ function last7() {
 }
 
 export default function ParentHome() {
+  const order = useHomeOrder();
   const me = session.user();
   const mom = me?.gender === "f";
   const kids = useApi<KidRow[]>("parentKids");
@@ -204,9 +199,9 @@ export default function ParentHome() {
         </section>
       ))}
 
-      <h2 className="mt-2 font-heading text-xl font-extrabold">عباداتي</h2>
+      <h2 className="mt-2 font-heading text-xl font-extrabold">الأقسام</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {TILES.map((t, i) => (
+        {order("home", PARENT_TILES, (t) => t.href).map((t, i) => (
           <BlurFade key={t.href} delay={0.05 * i}>
             <Link href={t.href} className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-[28px] bg-gradient-to-br p-2 text-center font-bold text-white shadow-soft transition-transform active:scale-95", t.tone)}>
               <Icon3D name={t.icon} size={48} /> {t.label}

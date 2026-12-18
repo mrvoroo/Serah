@@ -2649,6 +2649,13 @@ test('تعلّم المنصة: الفيديو في أكتر من قسم، وكل
   assert.ok(order({ role: 'student', section_id: fresh, ids: null }).ok); assert.deepStrictEqual(vids(kid), [v5, v4, v1], 'back to the base order');
   assert.match(order({ role: 'hacker', section_id: fresh, ids: [v1] }).error, /غير معروف/); assert.match(order({ role: '', section_id: 'x', ids: [] }).error, /القسم/);
   t.call('learnDeleteVideo', { video_id: v5 }, sa);
+  // ترتيب الأقسام نفسها: خاص بنوع حساب، والأساسي للباقي، وقسم جديد في الآخر
+  const names = (u) => of(u).sections.map(s => s.title);
+  assert.ok(order({ role: 'student', section_id: '*', ids: [first, fresh, lec, 'nope'] }).ok);
+  assert.deepStrictEqual(names(kid), ['البداية', 'جديد', 'المحاضرات']); assert.deepStrictEqual(names(par), ['جديد', 'المحاضرات', 'البداية']);
+  assert.ok(order({ role: '', section_id: '*', ids: [lec] }, { role: 'student', section_id: '*', ids: null }).ok);
+  assert.deepStrictEqual(names(par), ['المحاضرات', 'جديد', 'البداية']); assert.deepStrictEqual(names(kid), names(par));
+  order({ role: '', section_id: '*', ids: [fresh, lec, first] });
   // التعليقات: خاصة
   assert.match(t.call('learnComment', { video_id: v2, body: 'x' }, tch).error, /غير موجود/, 'not for her account type');
   assert.ok(t.call('learnComment', { video_id: v1, body: 'مش فاهم الخطوة دي' }, kid).ok);
@@ -2676,6 +2683,20 @@ test('تعلّم المنصة: الفيديو في أكتر من قسم، وكل
   assert.ok(t.call('learnDeleteSection', { section_id: first }, sa).ok); assert.strictEqual(t.call('learnAdmin', {}, sa).data.videos.length, 4, 'videos stay in the library');
   assert.ok(t.call('learnDeleteVideo', { video_id: v1 }, sa).ok);
   assert.strictEqual(t.g.rows_('LearnComments').length, 0); assert.ok(!t.g.rows_('LearnSections').some(s => String(s.videos).includes(v1)));
+});
+
+test('ترتيب أقسام المنصة: المطوّر بس يغيّره، وكل نوع حساب ياخد ترتيبه', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' }), tch = t.login({ name: 'معلمة ثانية', pin: '222222' }), kid = t.login({ user_id: 'S1', pin: '1111' });
+  [kid, tch, adm].forEach(u => ['homeOrderAdmin', 'homeOrderSave'].forEach(a => assert.match(t.call(a, { orders: [] }, u).error, /صلاحية/)));
+  assert.deepStrictEqual(t.call('homeOrder', {}, kid).data, {});
+  const save = (...orders) => t.call('homeOrderSave', { orders }, sa);
+  assert.ok(save({ role: 'student', group: 'home', ids: ['/kid/games/', '/kid/learn/', '/kid/games/', 'javascript:x', 'https://evil.com'] }, { role: 'admin', group: 'kids', ids: ['/teacher/chats/'] }).ok);
+  assert.deepStrictEqual(t.call('homeOrder', {}, kid).data, { home: ['/kid/games/', '/kid/learn/'] });
+  assert.deepStrictEqual(t.call('homeOrder', {}, adm).data, { kids: ['/teacher/chats/'] }); assert.deepStrictEqual(t.call('homeOrder', {}, tch).data, {});
+  assert.match(save({ role: 'superadmin', group: 'home', ids: [] }).error, /غير معروف/); assert.match(save({ role: 'student', group: '__proto__', ids: [] }).error, /غير معروف/);
+  save({ role: 'student', group: 'home', ids: null });
+  assert.deepStrictEqual(t.call('homeOrderAdmin', {}, sa).data, { admin: { kids: ['/teacher/chats/'] } });
 });
 
 for (const [name, fn] of tests) {

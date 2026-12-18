@@ -6,7 +6,7 @@ export type LearnComment = { comment_id: string; body: string; at: string; mine:
 export type LearnAudience = "student" | "parent" | "teacher" | "admin";
 export type AdminVideo = LearnVideo & { audience: LearnAudience[]; visible: boolean; section_ids: string[] };
 export type AdminSection = LearnSection & { visible: boolean; orders: Partial<Record<LearnAudience, string[]>> };
-export type LearnAdmin = { unread: number; sections: AdminSection[]; videos: AdminVideo[] };
+export type LearnAdmin = { unread: number; sectionOrders: Partial<Record<LearnAudience, string[]>>; sections: AdminSection[]; videos: AdminVideo[] };
 export type LearnCheck = { ok: boolean | null; title: string; note: string; kind: "youtube" | "drive"; ref: string; rkey: string };
 export type LearnInboxRow = { video_id: string; video: string; user_id: string; name: string; avatar: string; role: string; last: string; at: string; unread: number; answered: boolean };
 
