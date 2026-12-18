@@ -40,7 +40,7 @@ function backend(opts: { released?: string[]; prophets?: number } = {}) {
   return { calls, handler, rel };
 }
 async function as(page: Page, be: ReturnType<typeof backend>, user: object | null) {
-  await page.route(/script\.google\.com\/macros/, be.handler);
+  await page.route(/script\.google\.com\/macros|localhost:3124\/exec/, be.handler);
   if (user) await page.addInitScript((u) => { localStorage.setItem("serah_token", "t"); localStorage.setItem("serah_user", JSON.stringify(u)); }, user);
 }
 const watch = (page: Page) => { const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message)); return errors; };
@@ -85,7 +85,7 @@ test("الطفل: لا أذكار قبل أن تفتحها المعلمة، ثم
   await expect(page.getByText(/أذكارك جاية قريب/)).toBeVisible();
   await page.unroute(/script\.google\.com\/macros/);
   const be = backend({ released: ["ikhlas"] });
-  await page.route(/script\.google\.com\/macros/, be.handler);
+  await page.route(/script\.google\.com\/macros|localhost:3124\/exec/, be.handler);
   await page.reload();
   await expect(page.getByTestId("week-zikr")).toContainText("سورة الإخلاص");
   await expect(page.getByText("نحفظها هذا الأسبوع")).toBeVisible();

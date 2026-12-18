@@ -18,7 +18,7 @@ const ar = (n: number) => n.toLocaleString("ar-EG");
 // «لعبة: match — المستوى 1» ← «لعبة: طابِق النبي برمزه — المستوى ١»
 const pretty = (reason: string) => reason.replace(/^لعبة: (\w+)/, (_m, id: string) => `لعبة: ${GAMES.find((g) => g.id === id)?.title ?? id}`).replace(/\d+/g, (d) => ar(Number(d)));
 // لون ثابت لكل مصدر (نفس اللون في الشريط وفي كروت الأطفال)
-const TONE: Record<string, string> = { games: "#7B5CFF", live: "#E5484D", lectures: "#F59E0B", quizzes: "#0EA5E9", homework: "#14B8A6", azkar: "#FACC15", duas: "#A78BFA", hadith: "#22C55E", quran: "#10B981", challenges: "#F97316", deeds: "#EC4899", other: "#94A3B8" };
+const TONE: Record<string, string> = { prayer: "#059669", games: "#7B5CFF", live: "#E5484D", lectures: "#F59E0B", quizzes: "#0EA5E9", homework: "#14B8A6", azkar: "#FACC15", duas: "#A78BFA", hadith: "#22C55E", quran: "#10B981", challenges: "#F97316", deeds: "#EC4899", other: "#94A3B8" };
 
 export default function StarsPage() {
   const scope = useClassScope();

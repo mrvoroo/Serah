@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
 import { InboxButton } from "@/components/messages/inbox";
+import { AnnButton, AnnGate } from "@/components/messages/announcements";
 import { cn } from "@/lib/utils";
 
 // غلاف صفحات ولي الأمر: شريط علوي وتنقل سفلي (الرئيسية، صلاتي، الأذكار، القرآن)
@@ -40,15 +41,16 @@ export function ParentShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 px-3 pt-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 rounded-3xl border bg-card/85 px-3 py-2 shadow-soft backdrop-blur-md">
           <Link href="/parent/" className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <HomeBack />
-            {user && <InboxButton href="/parent/messages/" />}
+            {user && <><AnnButton href="/parent/news/" /><InboxButton href="/parent/messages/" /></>}
             <ThemeToggle />
             <button type="button" onClick={logout} aria-label="خروج" className="grid size-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><LogOut className="size-5" /></button>
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 pt-4">{user ? children : null}</main>
+      {user && <AnnGate />}
       <nav aria-label="التنقل الرئيسي" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md pb-safe">
         <div className="flex items-center justify-between rounded-[28px] border bg-card/90 p-2 shadow-soft backdrop-blur-md">
           {NAV.map((n) => {

@@ -7,14 +7,16 @@ import { Loader2, Mail, MessagesSquare, Send } from "lucide-react";
 import { api, session } from "@/lib/api";
 
 import { Button } from "@/components/ui/button";
+import { LinkEmbed, QuickReplies, RichText, VoiceNote, type Poll } from "@/components/messages/rich";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 // رسائل المنتهى: نافذة لأول رسالة جديدة أول ما المستخدم يفتح المنصة (ونبص كل ٥ دقايق لو المنصة مفتوحة)،
 // وصفحة «رسائلي» فيها كل اللي اتبعت له بالترتيب زي الشات (رسايل المنتهى وردود اقتراحاته)
-export type Msg = { msg_id: string; kind: "msg" | "reply" | "user"; body: string; popup: boolean; at: string; ref: string; read: boolean; mine?: boolean; from?: string };
-export type Inbox = { unread: number; messages: Msg[] };
+export type Msg = { msg_id: string; kind: "msg" | "reply" | "user"; body: string; popup: boolean; at: string; ref: string; read: boolean; mine?: boolean; from?: string; link?: string; audio?: string; react?: string };
+export type Ann = Omit<Msg, "kind"> & { kind: "ann"; title: string; skip: number; pinned: boolean; cta: string; ends_at: number; starts_at: number; poll?: Poll; own?: boolean };
+export type Inbox = { unread: number; messages: Msg[]; anns?: Ann[]; annUnread?: number };
 const fmt = (d: string) => { try { return new Date(d).toLocaleString("ar-EG", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
 
 /* مخزن واحد للرسايل في الصفحة كلها (النافذة والزرار والشات بيقروا منه): بيتحدّث لوحده كل دقيقة،
@@ -67,7 +69,7 @@ export const markRead = (all: string[]) => {
 // رسالة جديدة = سحابة صغيرة مشعّة تنزل تحت أيقونة الرسائل فيها أول الرسالة (~٥٠ حرف)، وتختفي بعد ٦ ثواني.
 // ما بتوقفش المستخدم عن اللي بيعمله (محاضرة، لعبة…)، والضغط عليها يفتح «رسائلي». وما بتظهرش وهو جوه «رسائلي».
 const SEEN_KEY = "serah_msg_toasted";
-const preview = (t: string) => { const one = t.replace(/s+/g, " ").trim(); return one.length > 50 ? one.slice(0, 50).trimEnd() + "…" : one; };
+const preview = (t: string) => { const one = t.replace(/\s+/g, " ").trim(); return one.length > 50 ? one.slice(0, 50).trimEnd() + "…" : one; };
 function toasted(): string[] { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch { return []; } }
 
 export function InboxButton({ href, className }: { href: string; className?: string }) {
@@ -84,7 +86,7 @@ export function InboxButton({ href, className }: { href: string; className?: str
     if (path.includes("/messages")) return; // هو جوه الشات وشايفها
     const m = news[0];
     // eslint-disable-next-line react-hooks/set-state-in-effect -- رسالة جديدة وصلت من التحديث
-    setCloud({ id: m.msg_id, text: preview(m.body), more: news.length - 1, reply: m.kind === "reply", from: m.from || "المنتهى" });
+    setCloud({ id: m.msg_id, text: preview(m.body || (m.audio ? "🎙️ رسالة صوتية" : m.link ? "🔗 لينك" : "")), more: news.length - 1, reply: m.kind === "reply", from: m.from || "المنتهى" });
     const t = window.setTimeout(() => setCloud(null), 6000);
     return () => window.clearTimeout(t);
   }, [data, path]);
@@ -144,9 +146,12 @@ export function InboxThread() {
               {m.ref && <p className="ms-auto max-w-[85%] rounded-[20px] rounded-ee-md bg-primary/15 px-4 py-2 text-sm leading-7">«{m.ref}»</p>}
               <div className={cn("max-w-[90%] rounded-[22px] rounded-es-md border bg-card px-4 py-3 shadow-soft", !m.read && "border-primary/60")}>
                 <p className="mb-1 text-xs font-bold text-primary">{m.kind === "reply" ? `رد ${m.from || "المنتهى"} على اقتراحك` : m.from || "المنتهى"}</p>
-                <p className="whitespace-pre-wrap leading-8">{m.body}</p>
+                {m.body && <RichText text={m.body} className="leading-8" />}
+                {m.link && <LinkEmbed href={m.link} className="mt-2" />}
+                {m.audio && <VoiceNote id={m.audio} className="mt-2" />}
                 <p className="mt-1 text-[11px] text-muted-foreground">{fmt(m.at)}</p>
               </div>
+              {m.kind === "msg" && <QuickReplies msgId={m.msg_id} value={m.react ?? ""} className="mt-1" />}
             </li>
           ))}
         </ul>

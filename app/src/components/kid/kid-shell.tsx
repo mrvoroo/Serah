@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/brand-logo";
 import { HomeBack } from "@/components/home-back";
 import { InboxButton } from "@/components/messages/inbox";
+import { AnnButton, AnnGate } from "@/components/messages/announcements";
 
 const NAV = [
   { href: "/kid/", label: "الرئيسية", icon: Home },
@@ -78,15 +79,16 @@ export function KidShell({ children }: { children: ReactNode }) {
           <Link href={user ? homeOf(user.role) : "/kid/"} className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية">
             <BrandMark />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <HomeBack />
-            {user?.role === "student" && <InboxButton href="/kid/messages/" />}
+            {user?.role === "student" && <><AnnButton href="/kid/news/" /><InboxButton href="/kid/messages/" /></>}
             <ThemeToggle />
             <button type="button" onClick={logout} aria-label="خروج" className="grid size-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><LogOut className="size-5" /></button>
           </div>
         </div>
       </header>
       <main key={gKey} className="mx-auto max-w-3xl px-4 pt-4">{user && !staffBlocked ? children : null}</main>
+      {user?.role === "student" && !staffBlocked && <AnnGate />}
       <nav aria-label="التنقل الرئيسي" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md pb-safe">
         <div className="flex items-center justify-between rounded-[28px] border bg-card/90 p-2 shadow-soft backdrop-blur-md">
           {nav.map((n) => {
