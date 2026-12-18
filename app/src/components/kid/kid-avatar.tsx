@@ -11,7 +11,7 @@ const ICONS_3D: Icon3DName[] = ["moon", "star", "glowing-star", "sparkles", "tro
   "beads", "hourglass", "cap", "thinking", "package", "gear", "key", "speech", "medal1", "medal2", "medal3", "crown", "wave", "sun"];
 
 // البنات: حاجات ناعمة وجميلة. الولاد: أشكال قوية
-export const GIRL_AVATARS = ["3d:sparkles", "3d:gem", "3d:moon", "3d:crown", "🎀", "🦋", "🌸", "🌷", "🌹", "🌺", "💐", "🌼", "🧕", "👧", "🦄", "🌈",
+export const GIRL_AVATARS = ["3d:sparkles", "3d:gem", "3d:moon", "3d:crown", "🎀", "🦋", "🌸", "🌷", "🌹", "🌺", "💐", "🌼", "🧕", "👧", "🦄", "🌻",
   "💖", "💜", "🍓", "🍒", "🧁", "🐰", "🐱", "🦢", "🕊️", "🐝", "🐞", "🍭"];
 export const BOY_AVATARS = ["3d:star", "3d:rocket", "3d:trophy", "3d:sun", "🦁", "🦅", "🐯", "🐆", "🐺", "🐻", "🐘", "🐎", "🦈", "🦖", "🐊", "🦏",
   "⭐", "🌟", "⚡", "💪", "🛡️", "⚽", "🏀", "🚀", "✈️", "🚂", "⛰️", "👦"];
