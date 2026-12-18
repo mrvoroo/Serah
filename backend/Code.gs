@@ -43,7 +43,7 @@ const SCHEMA = {
   // week_min = الدقيقة من بداية الأسبوع بالتوقيت المحلي لمنطقة tz (لا يتغير مع التوقيت الصيفي)
   LiveSlots:    ['slot_id', 'class_id', 'title', 'week_min', 'minutes', 'created_by', 'created_at', 'tz'],
   // teacher_seen: آخر نبضة من صفحة المعلمة (لإنهاء المحاضرة المنسية)
-  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen', 'rec_at', 'rec_state'],
+  LiveSessions: ['live_id', 'class_id', 'title', 'room', 'status', 'started_at', 'ended_at', 'started_by', 'lecture_id', 'teacher_seen', 'rec_at', 'rec_state', 'rec_note'],
   LiveAttend:   ['key', 'live_id', 'user_id', 'first_at', 'last_at', 'seconds', 'status', 'points', 'override'],
   ProphetContent:['item_id', 'prophet_id', 'kind', 'title', 'body', 'file_id', 'url', 'sort', 'visible', 'approved', 'created_by', 'created_at'],
   // محتوى الصلاة من الأدمن: روابط فيديوهات يوتيوب لأماكن ثابتة (key = how:<id> أو vid:<id>)، وأذكار إضافية للأطفال
@@ -2360,7 +2360,8 @@ Object.assign(POLICY, {
   liveSlotSave: { min: 'admin', write: 1, audit: 1 }, liveSlotDelete: { min: 'admin', write: 1, audit: 1 },
   liveRec: { min: 'teacher', write: 1, audit: 1 }, liveNudge: { min: 'teacher', write: 1 },
   // مسجّل سيرفر المحاضرات: بدون حساب، بتوقيع بالسر المشترك (recAuth_)
-  recRooms: { min: null }, recBeat: { min: null }, recUpload: { min: null }, recDone: { min: null }
+  recRooms: { min: null }, recBeat: { min: null }, recUpload: { min: null }, recDone: { min: null }, recNote: { min: null },
+  livePending: { min: 'teacher' }
 });
 
 function liveCfg_() { const d = String(prop_('JITSI_DOMAIN') || '').trim().toLowerCase(); return /^[a-z0-9.-]{3,100}$/.test(d) ? d : ''; }
@@ -2553,6 +2554,23 @@ Object.assign(ACTIONS, {
     if (s.status !== 'ended') throw new Error('المحاضرة لم تنتهِ بعد');
     if (s.lecture_id) return { lecture_id: s.lecture_id };
     return { lecture_id: liveLecture_(s, me, p.audio_file_id, p.duration_sec) };
+  },
+
+  // تسجيلات المحاضرات المباشرة اللي لسه ما وصلتش مسودة (لصفحة المحاضرات): بيتجهز / فيه مشكلة
+  // آخر ٣ أيام بس، وأول ما المسودة توصل (lecture_id) بتختفي من هنا وتظهر في المسودات
+  livePending: (p, me) => {
+    const c = cls_(me, p), now = Date.now(), DAY = 86400000;
+    return rows_('LiveSessions').filter(s => s.class_id === c && !s.lecture_id && recState_(s) !== 'none'
+        && (s.status === 'ended' || recState_(s) === 'done') && now - new Date(s.ended_at || s.started_at).getTime() < 3 * DAY)
+      .map(s => {
+        const note = String(s.rec_note || ''), since = (now - new Date(s.ended_at || now).getTime()) / 60000;
+        // المسجّل ما بعتش ولا نبضة = ما دخلش المحاضرة أصلًا
+        const failed = /^(fail|noaudio)/.test(note) || (!s.rec_at && since > 5) || since > 90;
+        const out = { live_id: s.live_id, title: s.title, started_at: s.started_at, ended_at: s.ended_at || '',
+          state: failed ? 'failed' : 'processing', reason: /^noaudio/.test(note) ? 'noaudio' : !s.rec_at ? 'nojoin' : /^fail/.test(note) ? 'upload' : failed ? 'late' : '' };
+        if (me.role === 'superadmin') out.note = note;
+        return out;
+      }).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
   },
 
   // كشف الحضور: كل أطفال الفصل (من لم يدخل = غائب)
@@ -4006,6 +4024,14 @@ Object.assign(ACTIONS, {
     });
     if (res.getResponseCode() >= 300) throw new Error('تعذر بدء الرفع');
     return { uploadUrl: res.getHeaders()['Location'] || res.getHeaders()['location'] };
+  },
+  // المسجّل بيبلّغ بمرحلته أو بالمشكلة (دخل / بيرفع / فشل الرفع / مفيش صوت) عشان المعلمة والمطوّر يشوفوا حالة التسجيل
+  recNote: (p) => {
+    recAuth_('recNote', p);
+    const s = recLive_(p), note = String(p.note || '').replace(/[\r\n]+/g, ' ').slice(0, 200);
+    if (!/^(joined|uploading|fail|noaudio)/.test(note)) throw new Error('غير صالح');
+    update_('LiveSessions', 'live_id', s.live_id, { rec_note: note + ' @' + now_() });
+    return true;
   },
   // الملف اترفع: يبقى محاضرة «مسودة» باسم المعلمة اللي بدأت المحاضرة (بعد ما المحاضرة تنتهي بس)
   recDone: (p) => {
