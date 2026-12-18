@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DAYS, LiveRecorder, fmtMinutes, fmtSlot, isAppleMobile, liveSession, myTz, nextSlot, recoverUpload, toWeekMin, type AttendStatus, type JitsiApi, type LiveAttendRow, type LiveRoom, type LiveState, type RecState } from "@/lib/live";
 import { cn } from "@/lib/utils";
+import { KidAvatar } from "@/components/kid/kid-avatar";
 
 const ST: Record<AttendStatus, { label: string; tone: string }> = {
   present: { label: "حاضر", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
@@ -343,7 +344,7 @@ function KidsNow({ liveId, onCount }: { liveId: string; onCount: (n: number) => 
         <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="أطفال الفصل في المحاضرة">
           {[...late, ...inRoom].map((r) => (
             <li key={r.user_id} className="flex items-center gap-2 rounded-xl bg-secondary/50 p-2">
-              <span className="text-xl">{r.avatar || "🙂"}</span>
+              <KidAvatar value={r.avatar} size={28} />
               <span className="min-w-0 flex-1 truncate font-bold">{r.name}</span>
               {r.status === "here" ? <span className={cn("rounded-lg px-2 py-1 text-xs font-bold", ST.here.tone)}>موجود</span> : (
                 <button type="button" onClick={() => nudge(r)} disabled={!!sending} aria-label={`نبّهي ${r.name} يدخل المحاضرة`}
@@ -443,7 +444,7 @@ function RecentItem({ l, open: initial }: { l: NonNullable<LiveState["recent"]>[
             <ul className="grid gap-1" aria-label={`حضور ${l.title}`}>
               {(att.data ?? []).map((r) => (
                 <li key={r.user_id} className="flex flex-wrap items-center gap-2 rounded-xl bg-card p-2">
-                  <span className="text-xl">{r.avatar || "🙂"}</span>
+                  <KidAvatar value={r.avatar} size={28} />
                   <span className="min-w-0 flex-1 font-bold">{r.name}<span className="ms-2 text-xs font-normal text-muted-foreground">{r.seconds ? fmtMinutes(r.seconds) : ""}</span></span>
                   {saving === r.user_id && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="جارٍ الحفظ" />}
                   <select aria-label={`حالة ${r.name}`} value={r.status === "here" ? "present" : r.status} disabled={saving === r.user_id} onChange={(e) => set(r, e.target.value as AttendStatus)}

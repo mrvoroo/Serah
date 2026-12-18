@@ -697,7 +697,7 @@ const ACTIONS = {
     if (!u) throw new Error('الطالب غير موجود');
     const patch = {};
     if (p.name !== undefined) { const n = String(p.name).trim().slice(0, 40); if (!n) throw new Error('اكتبي اسم الطفل'); patch.name = n; }
-    if (p.avatar !== undefined) patch.avatar = String(p.avatar || '🌟').slice(0, 8);
+    if (p.avatar !== undefined) patch.avatar = cleanAvatar_(p.avatar);
     if (p.gender !== undefined) patch.gender = cleanGender_(p.gender);
     update_('Users', 'user_id', u.user_id, patch);
     return true;
@@ -843,7 +843,7 @@ const ACTIONS = {
     rate_('as:' + me.user_id, 60, 3600);
     const class_id = cls_(me, p);
     if (!class_id) throw new Error('اختاري الفصل أولًا');
-    const u = append_('Users', { user_id: id_('U'), role: 'student', name, class_id, avatar: String(p.avatar || '🌟').slice(0, 8),
+    const u = append_('Users', { user_id: id_('U'), role: 'student', name, class_id, avatar: cleanAvatar_(p.avatar),
       pin_hash: hashPin_(pin), city: String(p.city || '').slice(0, 60), country: String(p.country || '').slice(0, 60), gender: cleanGender_(p.gender), active: true, created_at: now_() });
     notifyNewStudent_(me, class_id, name, cleanGender_(p.gender));
     return { user_id: u.user_id };
@@ -1449,6 +1449,13 @@ function regradeQuiz_(quizId, title) {
   });
 }
 function cleanGender_(g) { return g === 'f' ? 'f' : 'm'; }
+// شكل الطفل: «3d:اسم» كامل أو إيموجي واحد (حتى المركّب زي 🕊️ و👨‍👩‍👧). قبل كده كان بيتقص لـ 8 حروف فـ«3d:sparkles» بقت «3d:spark»
+function cleanAvatar_(v) {
+  const s = String(v || '').trim();
+  if (/^3d:[a-z0-9-]{1,24}$/.test(s)) return s;
+  const cps = Array.from(s).slice(0, 12).join('');
+  return cps && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(cps) && !/[\p{L}\p{N}<>"'&]/u.test(cps) ? cps : '🌟';
+}
 function genderOf_(u) { return u && u.gender === 'f' ? 'f' : 'm'; }
 function quizQuestions_(id) { return rows_('Questions').filter(q => q.quiz_id === id).sort(bySort_); }
 function quizOut_(z) { return { quiz_id: z.quiz_id, title: z.title, status: z.status, prophet_id: z.prophet_id || '', lecture_id: z.lecture_id || '', created_at: z.created_at }; }

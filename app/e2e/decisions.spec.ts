@@ -6,7 +6,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 type Call = { action: string; [k: string]: unknown };
 async function mock(page: Page, user: Record<string, unknown>, extra: (b: Call) => unknown = () => undefined) {
   const calls: Call[] = [];
-  await page.route(/script\.google\.com\/macros/, async (route: Route) => {
+  await page.route(/script\.google\.com\/macros|localhost:3124\/exec/, async (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
     const data = extra(b);
@@ -52,6 +52,32 @@ test("المعلمة: تحدد ولد/بنت للطفل عند الإضافة", 
   await d.getByRole("radio", { name: /بنت/ }).click();
   await d.getByRole("button", { name: /إضافة|حفظ/ }).last().click();
   await expect.poll(() => calls.find((c) => c.action === "addStudent")).toMatchObject({ name: "فاطمة", gender: "f" });
+});
+
+test("أشكال البنات غير الولاد، وإيموجي مخصص يتحفظ صح، والأشكال القديمة المقصوصة تظهر سليمة", async ({ page }) => {
+  const calls = await mock(page, { user_id: "T2", name: "معلمة ثانية", role: "teacher", class_id: "C1", avatar: "" }, (b) => {
+    if (b.action === "students") return [{ user_id: "S2", name: "مريم", avatar: "3d:spark", gender: "f", points: 5 }];
+    if (b.action === "addStudent") return { user_id: "S9" };
+  });
+  await page.goto("/Serah/teacher/students/");
+  await expect(page.getByText("بنت · 5 نجمة")).toBeVisible();
+  await expect(page.locator('img[src$="/3d/sparkles.png"]').first()).toBeVisible(); // «3d:spark» القديمة اتصلحت
+  await page.getByRole("button", { name: /إضافة طفل/ }).click();
+  const d = page.getByRole("dialog");
+  const shapes = d.getByRole("radiogroup", { name: "الشكل" });
+  await expect(shapes.getByRole("radio", { name: "شكل 🦁" })).toBeVisible();
+  await expect(shapes.getByRole("radio", { name: "شكل 🎀" })).toHaveCount(0);
+  await d.getByRole("radio", { name: /بنت/ }).click();
+  await expect(shapes.getByRole("radio", { name: "شكل 🎀" })).toBeVisible();
+  await expect(shapes.getByRole("radio", { name: "شكل 🦁" })).toHaveCount(0);
+  await shapes.getByRole("radio", { name: "شكل 🦋" }).click();
+  await d.getByLabel("إيموجي مخصص").fill("abc");
+  await expect(d.getByText("اكتبي إيموجي واحد بس")).toBeVisible();
+  await d.getByLabel("إيموجي مخصص").fill("🕊️🐬");
+  await d.getByLabel("الاسم").fill("سارة");
+  await d.getByLabel(/الرمز السري/).fill("1234");
+  await d.getByRole("button", { name: /إضافة|حفظ/ }).last().click();
+  await expect.poll(() => calls.find((c) => c.action === "addStudent")).toMatchObject({ name: "سارة", gender: "f", avatar: "🕊️" });
 });
 
 test("الواجب: واجب معلمة أخرى بلا أزرار إدارة، والصاحبة تشاركه مع معلمة", async ({ page }) => {
