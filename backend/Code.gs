@@ -4071,7 +4071,7 @@ Object.assign(POLICY, {
   msgReact: { min: 'student', write: 1, parent: 1 }, msgVote: { min: 'student', write: 1, parent: 1 },
   suggestReply: { min: 'admin', write: 1, audit: 1 }, mySuggestions: { min: 'student' },
   msgSend: { min: 'student', write: 1, parent: 1 }, convos: { min: 'admin' }, convo: { min: 'admin' },
-  bulletinSet: { min: 'superadmin', write: 1, audit: 1 }
+  bulletinSet: { min: 'superadmin', write: 1, audit: 1 }, bulletinGet: { min: 'superadmin' }
 });
 const MSG_AUD = ['all', 'student', 'teacher', 'parent', 'class', 'user'];
 const MSG_REACTS = ['jzk', 'insha', 'heart', 'ameen'];
@@ -4235,7 +4235,9 @@ function annsFor_(u, all, ctx, opts) {
   return list.map(m => {
     const poll = pollOf_(m), c = counts[m.msg_id] || [];
     // الكادر ما يتفرضش عليه إعلانه ولا إعلانات غيره (بيشوفها في اللوحة بس)
-    return msgOut_(m, u, read[m.msg_id] || sa || m.by === u.user_id, users, ctx, { react: reacts[m.msg_id], vote: votes[m.msg_id], staff, counts: poll ? poll.options.map((_, i) => c[i] || 0) : null });
+    const o = msgOut_(m, u, read[m.msg_id] || sa || m.by === u.user_id, users, ctx, { react: reacts[m.msg_id], vote: votes[m.msg_id], staff, counts: poll ? poll.options.map((_, i) => c[i] || 0) : null });
+    o.own = m.by === u.user_id || sa;
+    return o;
   }).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.at).localeCompare(String(a.at)));
 }
 
@@ -4452,8 +4454,9 @@ Object.assign(ACTIONS, {
     return true;
   }),
 
-  // نشرة الجمعة التلقائية: تشغيل/إيقاف (المطوّر)، ومن غير on بترجع الحالة بس
-  bulletinSet: (p) => { if (p.on !== undefined) props_().setProperty('FRI_BULLETIN', p.on === false ? '0' : '1'); return { on: prop_('FRI_BULLETIN') !== '0' }; },
+  // نشرة الجمعة التلقائية: تشغيل/إيقاف (المطوّر)
+  bulletinSet: (p) => { props_().setProperty('FRI_BULLETIN', p.on === false ? '0' : '1'); return { on: p.on !== false }; },
+  bulletinGet: () => ({ on: prop_('FRI_BULLETIN') !== '0' }),
 
   // الرد على اقتراح: يتحفظ تحت الاقتراح، ويوصل لصاحبه رسالة خاصة (سحابة + إشعار)
   suggestReply: (p, me) => {

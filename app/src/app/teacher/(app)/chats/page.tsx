@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { LinkEmbed, REACTS, RichText, VoiceNote } from "@/components/messages/rich";
+import { VarChips } from "@/components/messages/composer-tools";
 
 // محادثات المستخدمين (المطوّر الكل، والأدمن فصلها): مين بعت للمنتهى، والشات معاه، والرد. بتتحدث لوحدها
 type Convo = { user_id: string; name: string; avatar: string; role: string; last: string; at: string; unread: number };
-type Thread = { user: { user_id: string; name: string; avatar: string; role: string }; messages: { msg_id: string; kind: string; body: string; at: string; ref: string; from_user: boolean; by: string }[] };
+type Thread = { user: { user_id: string; name: string; avatar: string; role: string }; messages: { msg_id: string; kind: string; body: string; at: string; ref: string; from_user: boolean; by: string; link?: string; audio?: string; react?: string }[] };
 const ROLE: Record<string, string> = { student: "طفل", teacher: "معلمة", admin: "أدمن", parent: "ولي أمر" };
 const fmt = (d: string) => { try { return new Date(d).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
 
@@ -52,6 +54,7 @@ function ChatWith({ userId, onBack }: { userId: string; onBack: () => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const count = t.data?.messages?.length ?? 0;
   useEffect(() => { const b = box.current; if (b) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); }, [count]);
   useEffect(() => { const i = setInterval(() => { invalidate("convo"); t.reload(); }, 15_000); return () => clearInterval(i); }, [t]);
@@ -72,15 +75,19 @@ function ChatWith({ userId, onBack }: { userId: string; onBack: () => void }) {
             <li key={m.msg_id} className={cn("flex flex-col", m.from_user ? "items-start" : "items-end")}>
               {m.ref && <p className="max-w-[85%] text-xs text-muted-foreground">على اقتراح: «{m.ref}»</p>}
               <div className={cn("max-w-[85%] rounded-[20px] px-4 py-2", m.from_user ? "rounded-es-md bg-secondary" : "rounded-ee-md bg-primary text-primary-foreground")}>
-                <p className="whitespace-pre-wrap leading-7">{m.body}</p>
+                {m.body && <RichText text={m.body} links={!m.from_user} className="leading-7 [&_a]:text-inherit" />}
+                {m.link && <LinkEmbed href={m.link} className="mt-2" />}
+                {m.audio && <VoiceNote id={m.audio} className="mt-2" />}
                 <p className="mt-0.5 text-[11px] opacity-75">{m.from_user ? "" : `${m.by} · `}{fmt(m.at)}</p>
               </div>
+              {m.react && <p className="text-xs text-muted-foreground">ردّ: {REACTS.find((r) => r.id === m.react)?.short}</p>}
             </li>
           ))}
         </ul>
       )}
+      <VarChips target={input} value={text} onChange={setText} />
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void send(); }} className="flex items-end gap-2">
-        <Textarea aria-label="اكتب ردك" value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} rows={1} placeholder="اكتب ردك… ({الاسم} بيتبدل باسمه)" className="min-h-12 flex-1 resize-none rounded-2xl text-base" />
+        <Textarea ref={input} aria-label="اكتب ردك" value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} rows={1} placeholder="اكتب ردك… (الزراير اللي فوق بتتبدل ببياناته)" className="min-h-12 flex-1 resize-none rounded-2xl text-base" />
         <Button type="submit" size="lg2" disabled={!text.trim() || busy} aria-label="إرسال">{busy ? <Loader2 className="animate-spin" /> : <Send />}</Button>
       </form>
     </section>

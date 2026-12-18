@@ -255,3 +255,7 @@
 }
 .msg-cloud { animation: msg-cloud-in 0.35s ease-out both, msg-cloud-glow 1.6s ease-in-out 0.35s infinite; }
 @media (prefers-reduced-motion: reduce) { .msg-cloud { animation: none; box-shadow: 0 0 0 3px rgb(251 191 36 / 0.6); } }
+/* الإعلان على الشاشة كلها: يكبر بهدوء */
+@keyframes ann-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+.ann-in { animation: ann-in 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .ann-in { animation: none; } }

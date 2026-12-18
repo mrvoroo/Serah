@@ -31,7 +31,8 @@ export const SECTIONS: Section[] = [
       { href: "/teacher/challenges/", label: "تحديات المواسم", hint: "تحديات رمضان والمواسم", icon: "trophy" },
       { href: "/teacher/stars/", label: "مصادر النجوم", hint: "كل طفل خد نجومه منين بالظبط", icon: "glowing-star" },
       { href: "/teacher/suggestions/", label: "الاقتراحات", hint: "أفكار الأطفال، والرد عليها", icon: "bulb" },
-      { href: "/teacher/send-message/", label: "رسالة من المنتهى", hint: "رسالة تشجيع تظهر لهم أول ما يفتحوا", icon: "speech", min: "admin" },
+      { href: "/teacher/send-message/", label: "رسالة أو إعلان", hint: "رسالة، أو إعلان يظهر على الشاشة كلها بفيديو أو تصويت", icon: "speech", min: "admin" },
+      { href: "/teacher/news/", label: "لوحة الإعلانات", hint: "كل الإعلانات الشغالة وفيديوهاتها", icon: "bell" },
       { href: "/teacher/chats/", label: "المحادثات", hint: "رسايل الأطفال والمعلمات والرد عليها", icon: "bell", min: "admin" },
       { href: "/teacher/classes/", label: "الفصول", hint: "إضافة فصل وتعيين معلمته", icon: "cap", min: "admin" },
       { href: "/teacher/team/", label: "المعلمات", hint: "إضافة معلمة وصلاحياتها", icon: "key", min: "admin" },
@@ -44,6 +45,7 @@ export const SECTIONS: Section[] = [
     items: [
       { href: "/teacher/quran/", label: "القرآن الكريم", hint: "اقرئي واسمعي", icon: "open-book" },
       { href: "/teacher/prayer/", label: "جدول الصلوات", hint: "مواقيت الصلاة وتنبيهاتها", icon: "kaaba" },
+      { href: "/teacher/kids-prayer/", label: "صلاة الأطفال", hint: "مين صلّى النهارده والأسبوع، ونجوم التحفيز", icon: "mosque" },
       { href: "/teacher/azkar/", label: "أذكار الصباح والمساء", hint: "أذكارك اليومية", icon: "sun" },
       { href: "/teacher/names/", label: "الأسماء الحسنى", hint: "أسماء الله الحسنى ومعانيها", icon: "star" },
       { href: "/teacher/prayer-content/", label: "محتوى الصلاة", hint: "فيديوهات وأذكار إضافية للأطفال", icon: "mosque", min: "admin" },
