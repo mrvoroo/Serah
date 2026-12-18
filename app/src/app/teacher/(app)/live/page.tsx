@@ -285,7 +285,7 @@ export default function TeacherLive() {
       {done && (
         <section className="rounded-[24px] border border-emerald-500/40 bg-emerald-500/5 p-4">
           <p className="flex items-center gap-2 font-heading text-lg font-extrabold"><CheckCircle2 className="size-6 text-emerald-600" /> تمت المحاضرة بحمد الله</p>
-          <p className="mt-1 leading-8 text-muted-foreground">{done.noRec ? "المحاضرة انتهت بدون تسجيل." : done.server ? "التسجيل بيتجهز، وهيوصل للمعلمة الأدمن كمسودة للمراجعة والنشر خلال دقايق." : done.lecture ? "التسجيل وصل للمعلمة الأدمن للمراجعة والنشر." : done.failed ? "التسجيل ما اتحفظش للأسف." : "المحاضرة انتهت بدون تسجيل."} وكشف الحضور جاهز تحت.</p>
+          <p className="mt-1 leading-8 text-muted-foreground">{done.noRec ? "المحاضرة انتهت بدون تسجيل." : done.server ? "التسجيل بيتجهز، وهيوصل كمسودة في صفحة «المحاضرات» خلال دقايق (هتلاقي هناك خانة بتقول إنه بيتجهز لحد ما يوصل)." : done.lecture ? "التسجيل وصل للمعلمة الأدمن للمراجعة والنشر." : done.failed ? "التسجيل ما اتحفظش للأسف." : "المحاضرة انتهت بدون تسجيل."} وكشف الحضور جاهز تحت.</p>
           {((done.lecture || done.server) && !done.noRec) && <Link href="/teacher/lectures/" className="mt-2 inline-block font-bold text-primary underline-offset-4 hover:underline">المسودات والمراجعة ←</Link>}
         </section>
       )}

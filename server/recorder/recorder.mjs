@@ -28,6 +28,9 @@ async function call(action, live_id = "", extra = {}) {
   return j.data;
 }
 
+// نبلّغ المنصة بمرحلة التسجيل أو المشكلة (المعلمة تشوفها في صفحة المحاضرات) — فشل التبليغ نفسه ما يوقفش حاجة
+const note = (id, n) => call("recNote", id, { note: String(n).slice(0, 190) }).catch((e) => log("note", id, e.message));
+
 let browser = null;
 async function getBrowser() {
   if (browser?.isConnected()) return browser;
@@ -92,6 +95,7 @@ async function joinRoom(s) {
   });
   s.joinedAt = Date.now(); s.isPaused = false;
   log("recording", s.id, "segment", s.seg);
+  if (s.seg === 1) note(s.id, "joined");
 }
 
 async function leave(s) {
@@ -132,7 +136,8 @@ async function upload(dir) {
     const meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8"));
     const segs = fs.readdirSync(dir).filter((f) => /^seg-\d+\.webm$/.test(f) && fs.statSync(path.join(dir, f)).size > 2000)
       .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
-    if (!segs.length) { log("no audio, skipping", meta.live_id); fs.rmSync(dir, { recursive: true, force: true }); return; }
+    if (!segs.length) { log("no audio, skipping", meta.live_id); await note(meta.live_id, "noaudio"); fs.rmSync(dir, { recursive: true, force: true }); return; }
+    await note(meta.live_id, "uploading");
     const out = path.join(dir, "lecture.m4a");
     if (!fs.existsSync(out)) {
       const ins = segs.flatMap((f) => ["-i", path.join(dir, f)]);
@@ -154,6 +159,9 @@ async function upload(dir) {
     const d = await call("recDone", meta.live_id, { file_id: fileId, duration_sec: dur });
     log("saved as draft lecture", meta.live_id, d.lecture_id, dur + "s");
     fs.rmSync(dir, { recursive: true, force: true });
+  } catch (e) {
+    await note(path.basename(dir), "fail: " + e.message);
+    throw e;
   } finally {
     try { fs.rmSync(path.join(dir, "uploading"), { force: true }); } catch { /* لا شيء */ }
   }
@@ -179,7 +187,7 @@ async function poll() {
   for (const room of r.rooms) {
     if (active.has(room.live_id)) { active.get(room.live_id).paused = !!room.paused; continue; }
     // محاضرة كانت شغالة قبل إعادة التشغيل: نكمل تسجيلها بجزء جديد
-    startRecording(room, r.domain).catch((e) => { log("start failed", room.live_id, e.message); const s = active.get(room.live_id); if (s) leave(s).then(() => active.delete(room.live_id)); });
+    startRecording(room, r.domain).catch((e) => { log("start failed", room.live_id, e.message); note(room.live_id, "fail: start " + e.message); const s = active.get(room.live_id); if (s) leave(s).then(() => active.delete(room.live_id)); });
   }
   for (const s of [...active.values()]) if (!liveIds.has(s.id)) await finish(s);
 }

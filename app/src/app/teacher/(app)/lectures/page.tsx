@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, Loader2 } from "lucide-react";
+import { AlertTriangle, Pencil, Plus, Trash2, Loader2 } from "lucide-react";
 import { api, fmtDate, fmtDur, session, type Lecture } from "@/lib/api";
 import { AudioPlayer } from "@/components/audio-player";
 import { invalidate, useApi } from "@/hooks/use-api";
@@ -15,9 +15,14 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LectureEditor, useProphetOptions } from "@/components/teacher/lecture-editor";
 import { Icon3D } from "@/components/icon3d";
+import { ClassSelect, useClassScope } from "@/components/teacher/class-picker";
 
 export default function TeacherLectures() {
-  const { data, loading, reload } = useApi<Lecture[]>("lectures");
+  // نفس فصل صفحة المحاضرة المباشرة: من غيره الأدمن/المطوّر كانوا بيشوفوا أول فصل بس، فمسودة محاضرة فصل تاني ما تظهرش
+  const scope = useClassScope();
+  const cp = scope.class_id ? { class_id: scope.class_id } : {};
+  const { data, loading, reload } = useApi<Lecture[]>("lectures", cp, { enabled: scope.ready });
+  const pendingRecs = useApi<PendingRec[]>("livePending", cp, { enabled: scope.ready });
   const [filter, setFilter] = useState<"all" | "draft" | "published">("all");
   const [pending, setPending] = useState<string | null>(null);
   const list = (data ?? []).filter((l) => filter === "all" || l.status === filter);
@@ -27,6 +32,14 @@ export default function TeacherLectures() {
   const prophets = useProphetOptions();
   const prophetName = (id?: string) => prophets.find((p) => p.value === id)?.label;
   const refresh = () => { invalidate("lectures"); invalidate("dashboard"); reload(); };
+  // التسجيل بيتجهز: نتابع كل ٢٠ ثانية، وأول ما يوصل يختفي من هنا ويظهر في المسودات
+  const processing = (pendingRecs.data ?? []).some((r) => r.state === "processing");
+  useEffect(() => {
+    if (!processing) return;
+    const t = setInterval(() => { invalidate("livePending"); pendingRecs.reload(); invalidate("lectures"); reload(); }, 20000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [processing]);
   const del = async () => {
     if (!delFor) return;
     setPending(delFor.lecture_id);
@@ -49,6 +62,8 @@ export default function TeacherLectures() {
         <div className="flex items-center gap-3"><Icon3D name="headphone" size={48} float /><div><h1 className="font-heading text-2xl font-extrabold">المحاضرات</h1><p className="text-sm text-muted-foreground">استمعي للمسودة ثم انشريها بعد المراجعة</p></div></div>
         <Link href="/teacher/upload/" className={buttonVariants({ variant: "hero", size: "lg2" })}><Plus /> رفع تسجيل</Link>
       </div>
+      <ClassSelect scope={scope} />
+      {Array.isArray(pendingRecs.data) && pendingRecs.data.map((r) => <PendingCard key={r.live_id} r={r} />)}
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
         <TabsList className="h-11 rounded-2xl">
           <TabsTrigger value="all" className="rounded-xl px-4">الكل</TabsTrigger>
@@ -91,6 +106,27 @@ export default function TeacherLectures() {
           <DialogFooter><Button variant="destructive" size="lg2" disabled={!!pending} onClick={del}>{pending && pending === delFor?.lecture_id ? <><Loader2 className="animate-spin" /> جارٍ الحذف…</> : "نعم، احذفي"}</Button><Button variant="secondary" size="lg2" disabled={!!pending} onClick={() => setDelFor(null)}>رجوع</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+type PendingRec = { live_id: string; title: string; started_at: string; ended_at: string; state: "processing" | "failed"; reason: "" | "noaudio" | "nojoin" | "upload" | "late"; note?: string };
+// خانة واضحة لتسجيل محاضرة مباشرة لسه ما وصلش (بيتجهز على السيرفر أو فيه مشكلة)
+function PendingCard({ r }: { r: PendingRec }) {
+  const ok = r.state === "processing";
+  const why = r.reason === "noaudio" ? "التسجيل طلع من غير صوت." : r.reason === "nojoin" ? "جهاز التسجيل ما دخلش المحاضرة." : r.reason === "upload" ? "حصلت مشكلة في رفع التسجيل، وهيتحاول تاني تلقائيًا." : "التسجيل اتأخر أكتر من المعتاد.";
+  return (
+    <div role="status" aria-live="polite" data-testid="pending-rec"
+      className={ok ? "flex items-center gap-3 rounded-[24px] border-2 border-dashed border-primary/40 bg-primary/5 p-4" : "flex items-center gap-3 rounded-[24px] border-2 border-dashed border-amber-500/50 bg-amber-500/10 p-4"}>
+      {ok ? <Loader2 className="size-7 shrink-0 animate-spin text-primary" /> : <AlertTriangle className="size-7 shrink-0 text-amber-600" />}
+      <div className="min-w-0 flex-1">
+        <p className="font-heading font-extrabold leading-snug">{r.title}</p>
+        <p className="text-sm leading-7 text-muted-foreground">
+          {ok ? "تسجيل المحاضرة المباشرة بيتجهز على السيرفر، وهيظهر هنا في المسودات أول ما يجهز إن شاء الله (عادةً خلال دقايق)."
+            : `${why} بلّغي المطوّر لو ما ظهرش.`}
+        </p>
+        {r.note && <p className="mt-1 break-all text-xs text-muted-foreground" dir="ltr">{r.note}</p>}
+      </div>
     </div>
   );
 }
