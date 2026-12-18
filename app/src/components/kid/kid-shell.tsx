@@ -79,7 +79,7 @@ export function KidShell({ children }: { children: ReactNode }) {
           <Link href={user ? homeOf(user.role) : "/kid/"} className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية">
             <BrandMark />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <HomeBack />
             {user?.role === "student" && <><AnnButton href="/kid/news/" /><InboxButton href="/kid/messages/" /></>}
             <ThemeToggle />

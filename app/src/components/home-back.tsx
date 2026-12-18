@@ -23,8 +23,8 @@ export function HomeBack({ className }: { className?: string }) {
   if (path === home || path === bare || (home === "/" && path === "")) return null;
   return (
     <Link href={home} aria-label="رجوع للرئيسية"
-      className={cn("flex h-11 shrink-0 items-center gap-1 rounded-2xl bg-secondary px-3 text-sm font-bold text-secondary-foreground transition hover:bg-secondary/80", className)}>
-      <ArrowRight className="size-4" /> الرئيسية
+      className={cn("flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-2xl bg-secondary px-3 text-sm font-bold text-secondary-foreground transition hover:bg-secondary/80", className)}>
+      <ArrowRight className="size-4" /> <span className="hidden sm:inline">الرئيسية</span>
     </Link>
   );
 }

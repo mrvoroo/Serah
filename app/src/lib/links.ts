@@ -45,6 +45,7 @@ function shortLabel(href: string) {
   return s.length > 42 ? s.slice(0, 40) + "…" : s;
 }
 
+const IMG_HOSTS = ["googleusercontent.com", "ytimg.com", "imuntaha.com"];
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,100}$/;
 
@@ -72,7 +73,8 @@ export function embedOf(href: string): Embed | null {
     const p = u.pathname.split("/").filter(Boolean);
     if (["document", "presentation", "spreadsheets"].includes(p[0] ?? "") && p[1] === "d" && DRIVE_ID.test(p[2] ?? "")) return { kind: "drive", id: p[2], src: `https://docs.google.com/${p[0]}/d/${p[2]}/preview` };
   }
-  if (/\.(png|jpe?g|webp|gif)$/i.test(u.pathname)) return { kind: "image", src: u.href };
+  // صور من أماكن موثوقة بس (أي سيرفر تاني ممكن يسجّل بيانات الأطفال لما الصورة تتحمّل) — غيرها كارت لينك عادي
+  if (IMG_HOSTS.some((x) => h === x || h.endsWith("." + x)) && (h.endsWith("googleusercontent.com") || /\.(png|jpe?g|webp|gif)$/i.test(u.pathname))) return { kind: "image", src: u.href };
   return null;
 }
 

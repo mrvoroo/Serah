@@ -35,6 +35,7 @@ function boot() {
     return (sheets[name] = sh);
   }
   const ss = { getSheetByName: (n) => sheets[n] || null, insertSheet: mkSheet, getId: () => 'x', getSheets: () => Object.values(sheets) };
+  const driveNames = {}, trashed = [];
   const env = {
     SpreadsheetApp: { openById: () => ss },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, setProperties: (o) => { Object.keys(o).forEach(k => { props[k] = String(o[k]); }); }, deleteProperty: (k) => { delete props[k]; } }) },
@@ -79,8 +80,8 @@ function boot() {
     } },
     DriveApp: { getFileById: (id) => {
       const parents = [{ getId: () => (foreign(id) ? 'owner-root' : /img|^p|^I/.test(id) ? 'fi' : 'fa') }];
-      return { getMimeType: () => (/^img/.test(id) ? 'image/png' : /^pdf/.test(id) ? 'application/pdf' : 'audio/webm'), setSharing() { shared.push(id); }, getParents: () => { let i = 0; return { hasNext: () => i < parents.length, next: () => parents[i++] }; } };
-    }, getFolderById: () => ({ createFile: (blob) => { saved.push({ ...(blob && blob._b) }); return { getId: () => 'drv' + (++drv) }; } }), Access: {}, Permission: {} }, Logger: { log() {} }, console: { error() {}, log() {} }
+      return { getMimeType: () => (/^img/.test(id) ? 'image/png' : /^pdf/.test(id) ? 'application/pdf' : 'audio/webm'), setSharing() { shared.push(id); }, getName: () => driveNames[id] || '', setTrashed() { trashed.push(id); }, getParents: () => { let i = 0; return { hasNext: () => i < parents.length, next: () => parents[i++] }; } };
+    }, getFolderById: () => ({ createFile: (blob) => { saved.push({ ...(blob && blob._b) }); const fid = 'drv' + (++drv); driveNames[fid] = blob && blob._b ? String(blob._b.name || '') : ''; return { getId: () => fid }; } }), Access: {}, Permission: {} }, Logger: { log() {} }, console: { error() {}, log() {} }
   };
   const g = new Function(...Object.keys(env), code + '\nreturn { weeklyDigest, JUZ_AMMA, pushTick, vapidJwt_, vapid_, handle_, createSuperAdmin, ensureSheet_, rows_, SCHEMA, hashPin_, VERSION, onTelegram_, BTN, oggOpusToWebm_ };')(...Object.values(env));
   return { g, sheets, props, mkSheet, slept: () => slept, tg, saved, fetches, shared, lock, drive: env.DriveApp };
@@ -2446,14 +2447,14 @@ test('الإعلانات: عنوان ولينك وتخطي ومدة وتثبيت
   assert.match(t.call('msgReact', { msg_id: ann.msg_id, react: '<b>' }, kid).error, /غير معروف/);
   assert.ok(t.call('msgReact', { msg_id: ann.msg_id, react: 'jzk' }, kid).ok);
   assert.ok(t.call('msgReact', { msg_id: ann.msg_id, react: 'heart' }, kid).ok);
-  assert.ok(t.call('msgReact', { msg_id: ann.msg_id, react: 'ameen' }, k9).ok);
+  assert.ok(t.call('msgReact', { msg_id: ann.msg_id, react: 'hamd' }, k9).ok);
   assert.strictEqual(t.call('inbox', {}, kid).data.anns.find(a => a.msg_id === ann.msg_id).react, 'heart');
   // القراءة + الإحصائيات
   assert.ok(t.call('msgRead', { ids: [ann.msg_id, '../x', 'A'.repeat(80)] }, kid).ok);
   assert.strictEqual(t.call('inbox', {}, kid).data.annUnread, 0);
   const st = t.call('sentMessages', {}, sa).data.find(m => m.msg_id === ann.msg_id);
   assert.strictEqual(st.kind, 'ann'); assert.strictEqual(st.seen, 1); assert.strictEqual(st.total, 3);
-  assert.deepStrictEqual(st.reacts, { heart: 1, ameen: 1 }); assert.deepStrictEqual(st.poll.counts, [0, 1]);
+  assert.deepStrictEqual(st.reacts, { heart: 1, hamd: 1 }); assert.deepStrictEqual(st.poll.counts, [0, 1]);
   // التذكير: مرة كل ساعة
   assert.strictEqual(t.call('msgRemind', { msg_id: ann.msg_id }, sa).data.reminded, 2);
   assert.match(t.call('msgRemind', { msg_id: ann.msg_id }, sa).error, /كثيرة/);
@@ -2461,6 +2462,12 @@ test('الإعلانات: عنوان ولينك وتخطي ومدة وتثبيت
   // لوحة الإعلانات
   assert.strictEqual(t.call('annBoard', {}, k9).data.length, 1);
   assert.strictEqual(t.call('annBoard', {}, sa).data.length, 1, 'developer sees announcements sent to others');
+  // مراجعة الأمان: صاحب الإعلان والمطوّر ما يصوّتوش، والقراءة الوهمية ما بتتسجلش، والمعاينة للأدمن من فصلها بس
+  assert.match(t.call('msgVote', { msg_id: ann.msg_id, choice: 0 }, sa).error, /وصلهم/);
+  const before = t.g.rows_('MsgReads').length;
+  assert.ok(t.call('msgRead', { ids: ['NOPE1', 'NOPE2', ann.msg_id] }, k9).ok);
+  assert.strictEqual(t.g.rows_('MsgReads').length, before + 1, 'only real messages addressed to you');
+  assert.strictEqual(t.call('msgPreview', { body: '{الاسم}', class_id: 'C2' }, adm).data.name !== 'ريم أحمد', true);
   // الأدمن تعلن لفصلها، والفصل التاني ما يشوفوش
   const a2 = t.call('sendMessage', { kind: 'ann', audience: 'class', title: 'لفصل البراعم', body: 'x', ends_at: Date.now() + 3 * 864e5 }, adm).data;
   assert.ok(t.call('inbox', {}, kid).data.anns.some(a => a.msg_id === a2.msg_id));
@@ -2522,6 +2529,10 @@ test('الرسايل: لينك وأزرار ({النجوم} {الترتيب} {ا
   assert.ok(!t.call('audioChunk', { id: audio, start: 0 }, k2).ok, 'other kids cannot');
   assert.ok(!t.g.rows_('Messages').some(m => m.audio && t.shared.includes(m.audio)), 'voice file is never shared publicly');
   assert.ok(!t.call('createLecture', { title: 'x', audio_file_id: audio }, adm).ok, 'voice file cannot become a lecture');
+  // حتى بعد مسح الرسالة: الملف للسلة وما ينفعش يبقى محاضرة
+  const vid = t.g.rows_('Messages').find(m => m.audio === audio).msg_id;
+  assert.ok(t.call('msgDelete', { msg_id: vid }, sa).ok);
+  assert.ok(!t.call('createLecture', { title: 'x', audio_file_id: audio }, adm).ok, 'still blocked after delete');
   // المحادثات ما تعرضش الإعلانات
   assert.ok(t.call('sendMessage', { kind: 'ann', audience: 'user', user_id: 'S1', title: 'إعلان خاص', body: 'x' }, sa).ok);
   assert.ok(!t.call('convo', { user_id: 'S1' }, sa).data.messages.some(m => m.body === 'x' && m.kind === 'ann'));
@@ -2532,13 +2543,14 @@ test('نشرة الجمعة: إعلان واحد لكل فصل فيه أبطال
   const sa = t.login({ name: 'م.احمد', pin: '987654' }), kid = t.login({ user_id: 'S1', pin: '1111' });
   t.sheets.Points.appendRow(['S2', 12, 'لعبة', new Date().toISOString()]);
   t.sheets.Points.appendRow(['S1', 4, 'لعبة', new Date().toISOString()]);
+  t.sheets.Points.appendRow(['S1', 50, 'تحفيز على الصلاة', new Date().toISOString()]); // ما تدخلش في الترتيب
   const realNow = Date.now;
   // الجمعة ٩ الصبح بتوقيت الرياض
   const fri = Date.UTC(2026, 11, 18, 6, 0); // 2026-12-18 جمعة
   Date.now = () => fri;
   try {
     const a = t.call('inbox', {}, kid).data.anns;
-    assert.strictEqual(a.length, 1); assert.strictEqual(a[0].title, 'جمعة مباركة يا يوسف 🌙'); assert.strictEqual(a[0].pinned, true);
+    assert.strictEqual(a.length, 1); assert.strictEqual(a[0].title, 'النهارده الجمعة يا يوسف… خير يوم طلعت عليه الشمس 🌙'); assert.strictEqual(a[0].pinned, true);
     assert.match(a[0].body, /🥇 مريم \(١٢ نجمة\)\n🥈 يوسف \(٤ نجمة\)/); assert.match(a[0].body, /في الفصل الأول/);
     t.call('inbox', {}, kid);
     assert.strictEqual(t.g.rows_('Messages').filter(m => m.ref === 'fri:20261218').length, 1, 'once');

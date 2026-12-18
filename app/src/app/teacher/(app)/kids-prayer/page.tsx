@@ -107,7 +107,7 @@ export default function KidsPrayer() {
           </table>
         </div>
       )}
-      <p className="text-xs leading-6 text-muted-foreground">الجدول بيعرض اللي الطفل علّمه بنفسه بس. نجمة التحفيز مرة في اليوم لكل طفل (+٢ نجمة)، وبتوصله معاها رسالة تشجيع باسمك.</p>
+      <p className="text-xs leading-6 text-muted-foreground">البنات في أيام العذر مأجورات بإذن الله، فما تحرمهمش من نجمة. الجدول بيعرض اللي الطفل علّمه بنفسه بس. نجمة التحفيز مرة في اليوم لكل طفل (+٢ نجمة)، وبتوصله معاها رسالة تشجيع باسمك.</p>
 
       <Dialog open={bulk} onOpenChange={setBulk}>
         <DialogContent className="rounded-[28px] sm:max-w-sm">

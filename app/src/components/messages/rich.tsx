@@ -94,9 +94,10 @@ export function VoiceNote({ id, className }: { id: string; className?: string })
 
 // الردود السريعة (قايمة ثابتة، مفيش نص حر)
 export const REACTS: { id: string; label: string; short: string }[] = [
-  { id: "jzk", label: "جزاك الله خيرًا", short: "جزاك الله خيرًا 🤲" },
+  { id: "jzk", label: "جزاكم الله خيرًا", short: "جزاكم الله خيرًا 🤲" },
   { id: "insha", label: "إن شاء الله", short: "إن شاء الله 🌟" },
-  { id: "ameen", label: "آمين", short: "آمين 🤍" },
+  { id: "hamd", label: "الحمد لله", short: "الحمد لله 🤍" },
+  { id: "mashallah", label: "ما شاء الله", short: "ما شاء الله ✨" },
   { id: "heart", label: "❤️", short: "❤️" },
 ];
 export function QuickReplies({ msgId, value, onDone, className }: { msgId: string; value: string; onDone?: (v: string) => void; className?: string }) {

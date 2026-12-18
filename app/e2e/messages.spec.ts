@@ -11,7 +11,7 @@ async function mock(page: Page, user: { role: string }) {
   const calls: Call[] = [];
   let read: string[] = [];
   const extra: { msg_id: string; kind: string; body: string; popup: boolean; at: string; ref: string; read: boolean; from?: string }[] = [];
-  await page.route(/script\.google\.com\/macros/, (route: Route) => {
+  await page.route(/script\.google\.com\/macros|localhost:3124\/exec/, (route: Route) => {
     const b = JSON.parse(route.request().postData() || "{}") as Call;
     calls.push(b);
     if (b.action === "msgRead") read = read.concat(b.ids as string[]);
@@ -58,7 +58,7 @@ test("المطوّر يبعت رسالة لكل الأطفال، ويشوف كا
   await page.getByLabel("الرسالة").fill("ما شاء الله يا {الاسم} 🌟");
   await page.getByRole("button", { name: "ابعت الرسالة" }).click();
   await expect.poll(() => calls.find((c) => c.action === "sendMessage")).toMatchObject({ audience: "student", body: "ما شاء الله يا {الاسم} 🌟", push: true });
-  await expect(page.getByRole("region", { name: "الرسائل اللي اتبعتت" })).toContainText("شافها ٥ من ١٢");
+  await expect(page.getByRole("region", { name: "اللي اتبعت" })).toContainText("شافها ٥ من ١٢");
 });
 
 test("الأدمن ترد على اقتراح طفل من صفحة الاقتراحات", async ({ page }) => {

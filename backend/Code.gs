@@ -1286,10 +1286,14 @@ function platformFile_(id) {
   if (rows_('Recitations').some(r => String(r.file_id) === v)) throw new Error('الملف غير صالح');
   if (rows_('Messages').some(m => m.audio && String(m.audio) === v)) throw new Error('الملف غير صالح');
   const folders = ['audio', 'images'].map(k => prop_('FOLDER_' + k)).filter(Boolean);
+  let voice = false;
   try {
-    const it = DriveApp.getFileById(v).getParents();
-    while (it.hasNext()) if (folders.indexOf(it.next().getId()) >= 0) return v;
+    const f = DriveApp.getFileById(v);
+    voice = /^voice-/.test(f.getName ? String(f.getName()) : '');
+    const it = f.getParents();
+    while (!voice && it.hasNext()) if (folders.indexOf(it.next().getId()) >= 0) return v;
   } catch (e) {}
+  if (voice) throw new Error('الملف غير صالح');
   throw new Error('الملف ليس من ملفات المنصة — ارفعيه من الموقع');
 }
 // نوع الملف في جلسة الرفع: صوت/صورة فقط، وإلا النوع الافتراضي
@@ -4074,7 +4078,7 @@ Object.assign(POLICY, {
   bulletinSet: { min: 'superadmin', write: 1, audit: 1 }, bulletinGet: { min: 'superadmin' }
 });
 const MSG_AUD = ['all', 'student', 'teacher', 'parent', 'class', 'user'];
-const MSG_REACTS = ['jzk', 'insha', 'heart', 'ameen'];
+const MSG_REACTS = ['jzk', 'insha', 'hamd', 'mashallah', 'heart'];
 const ANN_SKIP = [0, 3, 5, 10];
 const ANN_CTA = ['quran', 'azkar', 'prayer', 'journey', 'games', 'names', 'tasks', 'duas', 'hadith', 'lectures'];
 const MSG_VOICE_MAX = 2.5 * 1024 * 1024, MSG_VOICE_SEC = 120;
@@ -4247,13 +4251,15 @@ function fridayBulletin_() {
   const k = new Date(Date.now() + 3 * 3600e3);
   if (k.getUTCDay() !== 5 || k.getUTCHours() < 6 || prop_('FRI_BULLETIN') === '0') return false;
   const day = ksaDay_(0), c = CacheService.getScriptCache();
-  if (c.get('fri:' + day)) return false;
-  return withLock_(() => {
-    c.put('fri:' + day, '1', 86400);
+  if (c.get('fri:' + day) || prop_('FRI_DONE') === String(day)) return false;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) return false; // حد تاني بيعملها دلوقتي
+  try {
     const ref = 'fri:' + day;
-    if (rows_('Messages').some(m => m.ref === ref)) return false;
+    if (rows_('Messages').some(m => m.ref === ref)) { props_().setProperty('FRI_DONE', String(day)); c.put('fri:' + day, '1', 86400); return false; }
     const users = rows_('Users').filter(u => !inactive_(u)), wk = Date.now() - 7 * 864e5, w = {};
-    rows_('Points').forEach(r => { if (new Date(r.at).getTime() >= wk) w[r.user_id] = (w[r.user_id] || 0) + (Number(r.points) || 0); });
+    // نجوم تحفيز الصلاة ما تدخلش في الترتيب العلني (الصلاة مش مسابقة قدام الفصل)
+    rows_('Points').forEach(r => { if (new Date(r.at).getTime() >= wk && !/^تحفيز على الصلاة/.test(String(r.reason))) w[r.user_id] = (w[r.user_id] || 0) + (Number(r.points) || 0); });
     // لحد السبت ٦ المغرب بتوقيت الرياض
     const ends = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + 1, 18) - 3 * 3600e3;
     let made = false;
@@ -4264,12 +4270,13 @@ function fridayBulletin_() {
       const medals = ['🥇', '🥈', '🥉'];
       const lines = top.length ? top.map((u, i) => medals[i] + ' ' + String(u.name).split(/\s+/)[0] + ' (' + arNum_(w[u.user_id]) + ' نجمة)').join('\n') : 'لسه السباق مفتوح… مين هيبقى بطل الأسبوع الجاي؟ 🌟';
       append_('Messages', { msg_id: id_('M'), kind: 'ann', audience: 'class', class_id: cl.class_id, user_id: '', body: FRI_BODY.replace('%TOP%', lines), popup: true, by: 'system', at: now_(), ref,
-        title: 'جمعة مباركة يا {الاسم} 🌙', link: '', skip: 5, starts_at: '', ends_at: ends, pinned: true, poll: '', cta: 'quran', audio: '', pushed: '' });
+        title: 'النهارده الجمعة يا {الاسم}… خير يوم طلعت عليه الشمس 🌙', link: '', skip: 5, starts_at: '', ends_at: ends, pinned: true, poll: '', cta: 'quran', audio: '', pushed: '' });
       made = true;
     });
     if (made) { bumpMsgVer_(); msgWake_(ends); }
+    props_().setProperty('FRI_DONE', String(day)); c.put('fri:' + day, '1', 86400);
     return made;
-  });
+  } finally { lock.releaseLock(); }
 }
 
 Object.assign(ACTIONS, {
@@ -4315,8 +4322,11 @@ Object.assign(ACTIONS, {
     if (!body && !hasVoice && !(kind === 'ann' && (link || poll))) throw new Error(kind === 'ann' ? 'اكتب نص الإعلان أو حط لينك' : 'اكتب الرسالة أو سجّل رسالة صوتية');
     const audio = hasVoice ? saveVoice_(p.voice, me) : '';
     const push = p.push !== false;
-    const m = append_('Messages', { msg_id: id_('M'), kind, audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '',
-      title, link, skip, starts_at: starts || '', ends_at: ends || '', pinned: kind === 'ann' && p.pinned === true, poll, cta, audio, pushed: starts && push ? 'wait' : '' });
+    let m;
+    try {
+      m = append_('Messages', { msg_id: id_('M'), kind, audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '',
+        title, link, skip, starts_at: starts || '', ends_at: ends || '', pinned: kind === 'ann' && p.pinned === true, poll, cta, audio, pushed: starts && push ? 'wait' : '' });
+    } catch (e) { if (audio) { try { DriveApp.getFileById(audio).setTrashed(true); } catch (x) {} } throw e; }
     bumpMsgVer_(); msgWake_(starts); msgWake_(ends);
     const to = users.filter(u => msgFor_(m, u) && u.user_id !== me.user_id);
     if (push && starts) pushWakeAt_(Math.ceil(starts / 1000));
@@ -4329,7 +4339,7 @@ Object.assign(ACTIONS, {
     const users = rows_('Users').filter(u => !inactive_(u));
     let u = p.user_id ? users.find(x => x.user_id === String(p.user_id)) : null;
     if (u && me.role !== 'superadmin' && String(u.class_id) !== String(me.class_id)) u = null;
-    if (!u) { const c = me.role === 'superadmin' && !p.class_id ? '' : cls_(me, p); u = users.find(x => x.role === 'student' && (!c || String(x.class_id) === String(c))); }
+    if (!u) { const c = me.role === 'superadmin' ? (p.class_id ? cls_(me, p) : '') : String(me.class_id || ''); u = users.find(x => x.role === 'student' && (!c || String(x.class_id) === String(c))); }
     if (!u) return { name: '', body: String(p.body || ''), title: String(p.title || '') };
     const ctx = msgCtx_();
     return { name: String(u.name), body: msgText_(String(p.body || '').slice(0, 1500), u, ctx), title: msgText_(String(p.title || '').slice(0, 80), u, ctx) };
@@ -4341,7 +4351,8 @@ Object.assign(ACTIONS, {
     const named = {}; rows_('Users').forEach(u => { named[u.user_id] = u; });
     return rows_('Messages').filter(m => (m.kind === 'msg' || m.kind === 'ann') && (me.role === 'superadmin' || m.by === me.user_id)).slice(-60).reverse().map(m => {
       const to = users.filter(u => msgFor_(m, u) && u.user_id !== m.by);
-      const seen = reads.filter(r => r.msg_id === m.msg_id).length;
+      const toSet = {}; to.forEach(u => { toSet[u.user_id] = 1; });
+      const seen = reads.filter(r => r.msg_id === m.msg_id && toSet[r.user_id]).length;
       const cls = m.class_id ? classes.find(c => c.class_id === m.class_id) : null, one = m.user_id ? users.find(u => u.user_id === m.user_id) : null;
       const rc = {}; reacts.forEach(r => { if (r.msg_id === m.msg_id) rc[r.react] = (rc[r.react] || 0) + 1; });
       const poll = pollOf_(m), pc = poll ? poll.options.map(() => 0) : null;
@@ -4380,7 +4391,14 @@ Object.assign(ACTIONS, {
   },
 
   msgRead: (p, me) => {
-    const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).filter(i => /^[A-Za-z0-9_-]{1,40}$/.test(i)).slice(0, 50);
+    let ids = (Array.isArray(p.ids) ? p.ids : []).map(String).filter(i => /^[A-Za-z0-9_-]{1,40}$/.test(i)).slice(0, 50);
+    if (!ids.length) return true;
+    rate_('mr:' + me.user_id, 120, 3600);
+    const u = rows_('Users').find(x => x.user_id === me.user_id) || me, want = {};
+    ids.forEach(i => { want[i] = 1; });
+    const ok = {};
+    rows_('Messages').forEach(m => { if (want[m.msg_id] && m.kind !== 'user' && msgStarted_(m) && msgFor_(m, u)) ok[m.msg_id] = 1; });
+    ids = ids.filter(i => ok[i]);
     if (!ids.length) return true;
     return withLock_(() => {
       const have = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) have[r.msg_id] = 1; });
@@ -4389,7 +4407,7 @@ Object.assign(ACTIONS, {
     });
   },
 
-  // رد سريع (جزاك الله خيرًا، إن شاء الله، ❤️، آمين) — واحد لكل رسالة، ويتغير أو يتشال
+  // رد سريع (جزاكم الله خيرًا، إن شاء الله، الحمد لله، ما شاء الله، ❤️) — واحد لكل رسالة، ويتغير أو يتشال
   msgReact: (p, me) => {
     const react = String(p.react || '');
     if (react && MSG_REACTS.indexOf(react) < 0) throw new Error('رد غير معروف');
@@ -4401,7 +4419,6 @@ Object.assign(ACTIONS, {
       if (!react) { if (old) remove_('MsgReacts', 'key', key); }
       else if (old) update_('MsgReacts', 'key', key, { react, at: now_() });
       else append_('MsgReacts', { key, user_id: me.user_id, msg_id: m.msg_id, react, at: now_() });
-      bumpMsgVer_();
       return { react };
     });
   },
@@ -4410,6 +4427,7 @@ Object.assign(ACTIONS, {
   msgVote: (p, me) => {
     const m = visibleMsg_(p.msg_id, me), poll = pollOf_(m), choice = Math.floor(Number(p.choice));
     if (!poll || !annActive_(m)) throw new Error('التصويت خلص');
+    if (m.by === me.user_id || me.role === 'superadmin') throw new Error('التصويت للي وصلهم الإعلان بس');
     if (!(choice >= 0 && choice < poll.options.length)) throw new Error('اختار من الاختيارات');
     rate_('vote:' + me.user_id, 60, 3600);
     return withLock_(() => {
@@ -4418,7 +4436,6 @@ Object.assign(ACTIONS, {
       append_('MsgVotes', { key, user_id: me.user_id, msg_id: m.msg_id, choice, at: now_() });
       const counts = poll.options.map(() => 0);
       rows_('MsgVotes').forEach(v => { if (v.msg_id === m.msg_id && counts[Number(v.choice)] !== undefined) counts[Number(v.choice)]++; });
-      bumpMsgVer_();
       return { choice, counts };
     });
   },
@@ -4438,6 +4455,8 @@ Object.assign(ACTIONS, {
   msgDelete: (p, me) => withLock_(() => {
     const m = ownMsg_(p.msg_id, me);
     remove_('Messages', 'msg_id', m.msg_id);
+    if (m.audio) { try { DriveApp.getFileById(String(m.audio)).setTrashed(true); } catch (e) { console.error(e); } }
+    ['MsgVotes', 'MsgReacts'].forEach(sh => rows_(sh).filter(r => r.msg_id === m.msg_id).forEach(r => remove_(sh, 'key', r.key)));
     bumpMsgVer_();
     return true;
   }),
@@ -4567,8 +4586,8 @@ function schedPush_(nowSec) {
  * نجمة التحفيز للأدمن والمطوّر: مرة في اليوم لكل طفل، ومعاها رسالة تشجيع باسم اللي ادّاها. */
 const PRAYER_STARS = 2;
 const PRAYER_CHEER = {
-  m: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظ على صلاتك. الصلاة نور، وربنا بيحب اللي يحافظ عليها. كمّل يا بطل، ربنا يتقبّل منك. (+٢ نجمة تحفيز)',
-  f: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظة على صلاتك. الصلاة نور، وربنا بيحب اللي يحافظ عليها. كمّلي يا بطلة، ربنا يتقبّل منكِ. (+٢ نجمة تحفيز)'
+  m: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظ على صلاتك. الصلاة نور، وأحب الأعمال لربنا الصلاة في وقتها. كمّل يا بطل، ربنا يتقبّل منك. ودي نجمتين هدية صغيرة مننا 🎁، والأجر الكبير عند ربنا.',
+  f: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظة على صلاتك. الصلاة نور، وأحب الأعمال لربنا الصلاة في وقتها. كمّلي يا بطلة، ربنا يتقبّل منكِ. ودي نجمتين هدية صغيرة مننا 🎁، والأجر الكبير عند ربنا.'
 };
 Object.assign(POLICY, { kidsPrayers: { min: 'teacher' }, prayerStar: { min: 'admin', write: 1, audit: 1 } });
 Object.assign(ACTIONS, {
@@ -4602,8 +4621,12 @@ Object.assign(ACTIONS, {
     if (!kids.length) throw new Error('الطفل غير موجود');
     const day = ksaDay_(0), done = [];
     withLock_(() => {
+      const have = {}; rows_('StarLog').forEach(r => { have[String(r.key)] = 1; });
       kids.forEach(k => {
-        if (!awardOnce_('ps:' + k.user_id + ':' + day, k.user_id, 'prayer', String(day), PRAYER_STARS, 'تحفيز على الصلاة', me.user_id)) return;
+        const key = 'ps:' + k.user_id + ':' + day;
+        if (have[key]) return;
+        append_('StarLog', { key, user_id: k.user_id, kind: 'prayer', ref: String(day), stars: PRAYER_STARS, at: now_(), by: me.user_id });
+        addPoints_(k.user_id, PRAYER_STARS, 'تحفيز على الصلاة');
         append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: 'user', class_id: '', user_id: k.user_id, body: PRAYER_CHEER[genderOf_(k)], popup: true, by: me.user_id, at: now_(), ref: '' });
         done.push(k.user_id);
       });

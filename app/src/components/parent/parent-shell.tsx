@@ -41,7 +41,7 @@ export function ParentShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 px-3 pt-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 rounded-3xl border bg-card/85 px-3 py-2 shadow-soft backdrop-blur-md">
           <Link href="/parent/" className="flex items-center gap-2" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <HomeBack />
             {user && <><AnnButton href="/parent/news/" /><InboxButton href="/parent/messages/" /></>}
             <ThemeToggle />
