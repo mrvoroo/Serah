@@ -10,7 +10,7 @@ import { KidBuddy } from "@/components/kid-buddy";
 import { JitsiRoom } from "@/components/live/jitsi-room";
 import { LiveStage } from "@/components/live/live-stage";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fmtSlot, nextSlot, type LiveRoom, type LiveState } from "@/lib/live";
+import { checkMic, chromeIntent, fmtSlot, isAndroid, nextSlot, type LiveRoom, type LiveState, type MicIssue } from "@/lib/live";
 import { g } from "@/lib/kid-text";
 
 // المحاضرة المباشرة للطفل: ضغطة واحدة للدخول (باسمه من حسابه)، والحضور يتسجل وحده بنبضة كل دقيقة
@@ -19,6 +19,7 @@ export default function KidLive() {
   const [room, setRoom] = useState<LiveRoom | null>(null);
   const [busy, setBusy] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [mic, setMic] = useState<MicIssue>("");
   const beat = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // نتابع بدء المحاضرة كل ٣٠ ثانية لو الطفل فاتح الصفحة قبل الميعاد
@@ -34,6 +35,8 @@ export default function KidLive() {
   const join = async () => {
     if (!data?.live) return;
     setBusy(true); setEnded(false);
+    // نطلب إذن المايك من صفحة المنصة الأول (من نفس الضغطة) عشان المتصفح يسمح لغرفة Jitsi تستخدمه
+    setMic(await checkMic());
     try { setRoom(await api<LiveRoom>("liveJoin", { live_id: data.live.live_id })); } catch (e) { toast.error((e as Error).message); reload(); } finally { setBusy(false); }
   };
   const leave = () => { stopBeat(); setRoom(null); reload(); };
@@ -48,6 +51,7 @@ export default function KidLive() {
       {room ? (
         <section className="flex flex-col gap-3">
           <p className="rounded-2xl bg-secondary/60 p-3 text-sm leading-7">🤫 المايك مقفول. لو عندك سؤال {g("اضغط", "اضغطي")} ✋ «رفع اليد»، ولما المعلمة تسمح لك تقدر تفتح المايك وتتكلم.</p>
+          {mic && <MicHelp issue={mic} onRetry={async () => setMic(await checkMic())} />}
           <LiveStage title={room.title} onLeave={leave}>
             {(full) => <JitsiRoom room={room} teacher={false} className={full ? "h-auto min-h-0 flex-1 rounded-none shadow-none" : "h-[calc(100svh-25rem)] min-h-[340px] sm:h-[70dvh] sm:min-h-[420px]"}
               onJoined={onJoined} onLeft={() => { leave(); setEnded(true); }} />}
@@ -76,6 +80,30 @@ export default function KidLive() {
       <Link href="/kid/lectures/" className="flex items-center gap-3 rounded-[24px] border bg-card p-4 font-bold shadow-soft">
         <Icon3D name="headphone" size={40} /> المحاضرات المسجلة <span className="ms-auto text-sm font-normal text-muted-foreground">{g("اسمع", "اسمعي")} اللي فاتك</span>
       </Link>
+    </div>
+  );
+}
+
+// رسالة لما المايك ما يشتغلش في المتصفح (التطبيق المتنزّل ما بيحتاجهاش)
+function MicHelp({ issue, onRetry }: { issue: MicIssue; onRetry: () => void }) {
+  const copy = () => { navigator.clipboard?.writeText(location.href).then(() => toast.success("اتنسخ الرابط")).catch(() => {}); };
+  const btn = "flex h-11 items-center justify-center rounded-xl px-4 text-sm font-extrabold transition active:scale-95";
+  return (
+    <div role="alert" className="flex flex-col gap-2 rounded-2xl bg-amber-500/15 p-3 text-center text-sm leading-7 text-amber-900 dark:text-amber-100" data-testid="mic-help">
+      <p className="font-extrabold">🎤 المايك مش هيشتغل هنا</p>
+      {issue === "inapp" ? (
+        <p>انت فاتح المنصة من جوه تطبيق (زي جوجل أو تيليجرام أو واتساب)، والتطبيقات دي ما بتسمحش بالمايك. افتح المنصة من <b>{isAndroid() ? "Chrome" : "Safari"}</b> أو من تطبيق المنصة المتنزّل على الموبايل.</p>
+      ) : issue === "denied" ? (
+        <p>المتصفح مانع المايك. اضغط على علامة القفل 🔒 جنب الرابط فوق ← الأذونات ← المايك ← «سماح»، وبعدين اضغط «جرّب تاني».</p>
+      ) : (
+        <p>المتصفح ده ما بيدعمش المايك. افتح المنصة من {isAndroid() ? "Chrome" : "Safari"} أو من تطبيق المنصة المتنزّل.</p>
+      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        {issue !== "denied" && isAndroid() && <a href={chromeIntent()} className={btn + " bg-amber-500 text-white"}>افتح في Chrome</a>}
+        {issue !== "denied" && <button type="button" onClick={copy} className={btn + " bg-white text-amber-900"}>انسخ الرابط</button>}
+        <button type="button" onClick={onRetry} className={btn + " bg-white text-amber-900"}>جرّب تاني</button>
+      </div>
+      <p className="text-xs opacity-80">تقدر تسمع المحاضرة عادي دلوقتي، المايك بس اللي محتاج ده.</p>
     </div>
   );
 }

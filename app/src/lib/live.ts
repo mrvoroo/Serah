@@ -60,7 +60,7 @@ export const fmtMinutes = (sec: number) => { const m = Math.round(sec / 60); ret
 export const isAppleMobile = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 // تحميل مكتبة Jitsi من سيرفر المنصة نفسه
-export type JitsiApi = { addListener: (e: string, fn: (x?: unknown) => void) => void; dispose: () => void; executeCommand: (c: string, ...a: unknown[]) => void };
+export type JitsiApi = { addListener: (e: string, fn: (x?: unknown) => void) => void; dispose: () => void; executeCommand: (c: string, ...a: unknown[]) => void; getParticipantsInfo?: () => { participantId?: string; displayName?: string; formattedDisplayName?: string }[] };
 type JitsiCtor = new (domain: string, opts: Record<string, unknown>) => JitsiApi;
 let loading: Promise<JitsiCtor> | null = null;
 export function loadJitsi(domain: string): Promise<JitsiCtor> {
@@ -199,3 +199,28 @@ export async function recoverUpload(): Promise<{ live_id: string; fileId: string
     return r.ok ? { live_id: s.live_id, fileId: (await r.json()).id, seconds: s.seconds } : null;
   } catch { return null; }
 }
+
+// ── المايك في المتصفح ──
+// متصفحات جوه التطبيقات (تطبيق جوجل، تيليجرام، واتساب، فيسبوك، إنستجرام…) ما بتديش المايك لصفحات الويب،
+// والمتصفح العادي محتاج إذن المايك من صفحة المنصة نفسها قبل ما Jitsi يطلبه جوه الإطار.
+export type MicIssue = "" | "inapp" | "denied" | "unsupported";
+export const isInAppBrowser = () => typeof navigator !== "undefined" &&
+  /FBAN|FBAV|FB_IAB|Instagram|Telegram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|GSA\/|; wv\)/i.test(navigator.userAgent);
+/** يُستدعى من ضغطة زر (لازم ضغطة عشان المتصفح يسأل عن الإذن) */
+export async function checkMic(): Promise<MicIssue> {
+  const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+  if (!md?.getUserMedia) return isInAppBrowser() ? "inapp" : "unsupported";
+  try {
+    const s = await md.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+    return "";
+  } catch (e) {
+    const n = (e as { name?: string })?.name || "";
+    if (isInAppBrowser()) return "inapp";
+    return n === "NotAllowedError" || n === "SecurityError" ? "denied" : n === "NotFoundError" ? "" : "unsupported";
+  }
+}
+/** رابط يفتح نفس الصفحة في كروم على أندرويد */
+export const chromeIntent = () => typeof location === "undefined" ? "" :
+  `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
