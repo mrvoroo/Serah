@@ -4671,13 +4671,16 @@ function learnOrders_(s) {
   return out;
 }
 function learnApply_(base, own) { return own ? own.filter((x, i) => base.indexOf(x) >= 0 && own.indexOf(x) === i).concat(base.filter(x => own.indexOf(x) < 0)) : base; }
+// ترتيب أقسام الفيديوهات لنوع حساب معين (الأساسي = عمود sort)
+function learnSecOrders_() { return learnOrders_({ orders: prop_('LEARN_SEC_ORDER') }); }
 function learnSections_() { return rows_('LearnSections').sort(bySort_); }
 function learnSees_(v, me) { return truthy_(v.visible) && (me.role === 'superadmin' || learnIds_(v.audience).indexOf(me.role) >= 0); }
 function learnVideoOut_(v) { return { video_id: v.video_id, title: String(v.title), description: String(v.description || ''), kind: v.kind, ref: String(v.ref), rkey: String(v.rkey || ''), created_at: v.created_at }; }
 // الفيديوهات اللي المستخدم يقدر يشوفها (ظاهرة، وموجهة لنوع حسابه، وفي قسم ظاهر)
 function learnVisible_(me) {
   const vids = {}; rows_('LearnVideos').forEach(v => { if (learnSees_(v, me)) vids[v.video_id] = v; });
-  const sections = learnSections_().filter(s => truthy_(s.visible))
+  const all = {}; learnSections_().forEach(s => { all[s.section_id] = s; });
+  const sections = learnApply_(learnSections_().map(s => String(s.section_id)), learnSecOrders_()[me.role]).map(i => all[i]).filter(s => truthy_(s.visible))
     .map(s => ({ section_id: s.section_id, title: String(s.title), hint: String(s.hint || ''), videos: learnApply_(learnIds_(s.videos), learnOrders_(s)[me.role]).filter(i => vids[i]) })).filter(s => s.videos.length);
   const used = {}; sections.forEach(s => s.videos.forEach(i => { used[i] = 1; }));
   return { sections, videos: Object.keys(vids).filter(i => used[i]).map(i => vids[i]) };
@@ -4722,7 +4725,7 @@ Object.assign(ACTIONS, {
   learnAdmin: () => {
     const secs = learnSections_(), unread = rows_('LearnComments').filter(c => c.by === c.user_id && !truthy_(c.seen)).length;
     return {
-      unread,
+      unread, sectionOrders: learnSecOrders_(),
       sections: secs.map(s => ({ section_id: s.section_id, title: String(s.title), hint: String(s.hint || ''), visible: truthy_(s.visible), videos: learnIds_(s.videos), orders: learnOrders_(s) })),
       videos: rows_('LearnVideos').slice().reverse().map(v => Object.assign(learnVideoOut_(v), { audience: learnIds_(v.audience), visible: truthy_(v.visible), section_ids: secs.filter(s => learnIds_(s.videos).indexOf(v.video_id) >= 0).map(s => s.section_id) }))
     };
@@ -4812,22 +4815,31 @@ Object.assign(ACTIONS, {
 
   learnSort: (p) => withLock_(() => { reorder_('LearnSections', 'section_id', p.ids); return true; }),
 
-  // ترتيب الفيديوهات جوه الأقسام: role فاضي = الأساسي لكل الناس، أو نوع حساب = ترتيب خاص بيه (ids = null يرجّعه للأساسي)
+  // section_id = '*' يعني ترتيب الأقسام نفسها. ترتيب الفيديوهات جوه الأقسام: role فاضي = الأساسي لكل الناس، أو نوع حساب = ترتيب خاص بيه (ids = null يرجّعه للأساسي)
   learnOrder: (p) => {
     const list = (Array.isArray(p.orders) ? p.orders : []).slice(0, 200);
     if (!list.length) throw new Error('مفيش ترتيب جديد');
     return withLock_(() => {
       const secs = {}; learnSections_().forEach(s => { secs[s.section_id] = { base: learnIds_(s.videos), own: learnOrders_(s) }; });
-      const touched = {};
+      const touched = {}, secOwn = learnSecOrders_(), secIds = Object.keys(secs);
+      let secBase = null, secDirty = false;
       list.forEach(o => {
-        const s = secs[String(o && o.section_id)], role = String((o && o.role) || '');
-        if (!s) throw new Error('القسم غير موجود');
+        const star = !!o && o.section_id === '*', s = star ? null : secs[String(o && o.section_id)], role = String((o && o.role) || '');
+        if (!star && !s) throw new Error('القسم غير موجود');
         if (role && LEARN_AUD.indexOf(role) < 0) throw new Error('نوع حساب غير معروف');
+        if (star) {
+          const own = Array.isArray(o.ids) ? o.ids.map(String).filter((x, i, a) => secs[x] && a.indexOf(x) === i) : [];
+          if (!role) { if (own.length) secBase = learnApply_(secIds, own); }
+          else { secDirty = true; if (own.length) secOwn[role] = own; else delete secOwn[role]; }
+          return;
+        }
         const ids = Array.isArray(o.ids) ? o.ids.map(String).filter((x, i, a) => s.base.indexOf(x) >= 0 && a.indexOf(x) === i) : null;
         if (!role) { if (ids) s.base = learnApply_(s.base, ids); }
         else if (ids && ids.length) s.own[role] = ids; else delete s.own[role];
         touched[String(o.section_id)] = 1;
       });
+      if (secBase) reorder_('LearnSections', 'section_id', secBase);
+      if (secDirty) props_().setProperty('LEARN_SEC_ORDER', JSON.stringify(secOwn));
       Object.keys(touched).forEach(id => update_('LearnSections', 'section_id', id, { videos: secs[id].base.join(','), orders: Object.keys(secs[id].own).length ? JSON.stringify(secs[id].own) : '' }));
       return true;
     });
@@ -4865,4 +4877,33 @@ Object.assign(ACTIONS, {
   },
 
   learnDeleteComment: (p) => withLock_(() => { remove_('LearnComments', 'comment_id', String(p.comment_id || '')); return true; })
+});
+
+/* ============ ترتيب أقسام المنصة لكل نوع حساب ============
+ * HOME_ORDER = { student: { home: [روابط الأقسام] }, teacher: { home, lessons, kids, worship }, … }. القايمة نفسها في الواجهة،
+ * والترتيب هنا بيغيّر المكان بس: ما بيخفيش قسم وما بيديش صلاحية. */
+Object.assign(POLICY, { homeOrder: { min: 'student', parent: 1 }, homeOrderAdmin: { min: 'superadmin' }, homeOrderSave: { min: 'superadmin', write: 1, audit: 1 } });
+function homeOrders_() { try { const o = JSON.parse(prop_('HOME_ORDER') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+Object.assign(ACTIONS, {
+  homeOrder: (p, me) => homeOrders_()[me.role] || {},
+  homeOrderAdmin: () => homeOrders_(),
+  // orders: [{ role, group, ids }]، وids = null يرجّع الترتيب الأصلي
+  homeOrderSave: (p) => {
+    const list = (Array.isArray(p.orders) ? p.orders : []).slice(0, 40);
+    if (!list.length) throw new Error('مفيش ترتيب جديد');
+    return withLock_(() => {
+      const all = homeOrders_();
+      list.forEach(o => {
+        const role = String((o && o.role) || ''), group = String((o && o.group) || '');
+        if (LEARN_AUD.indexOf(role) < 0) throw new Error('نوع حساب غير معروف');
+        if (['home', 'lessons', 'kids', 'worship'].indexOf(group) < 0) throw new Error('قسم غير معروف');
+        const ids = (Array.isArray(o.ids) ? o.ids : []).map(String).filter((x, i, a) => /^\/[a-z\/-]{1,60}$/.test(x) && a.indexOf(x) === i).slice(0, 40);
+        const r = all[role] || (all[role] = {});
+        if (ids.length) r[group] = ids; else delete r[group];
+        if (!Object.keys(r).length) delete all[role];
+      });
+      props_().setProperty('HOME_ORDER', JSON.stringify(all));
+      return all;
+    });
+  }
 });

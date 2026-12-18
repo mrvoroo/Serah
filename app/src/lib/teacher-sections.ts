@@ -19,7 +19,6 @@ export const SECTIONS: Section[] = [
       { href: "/teacher/homework/", label: "الواجبات", hint: "واجبات ومتابعة التسليم", icon: "memo" },
       { href: "/kid/journey/", label: "رحلة الأنبياء", hint: "شوفي الرحلة زي الطفل بالظبط", icon: "rocket" },
       { href: "/teacher/journey/", label: "إدارة الرحلة", hint: "إظهار وترتيب الأنبياء", icon: "gear", min: "admin" },
-      { href: "/teacher/learn/", label: "تعلّم المنصة", hint: "فيديوهات تشرح كل حاجة خطوة بخطوة", icon: "cap" },
       { href: "/teacher/learn-manage/", label: "إدارة فيديوهات الشرح", hint: "إضافة فيديوهات وأقسام، والرد على التعليقات", icon: "gear", min: "superadmin" },
     ],
   },

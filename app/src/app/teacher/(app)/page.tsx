@@ -15,7 +15,8 @@ import { KidAvatar } from "@/components/kid/kid-avatar";
 import { teacherTitle } from "@/lib/utils";
 import { LiveBanner } from "@/components/live/live-banner";
 import { ArrowLeft, ChevronDown } from "lucide-react";
-import { SECTIONS } from "@/lib/teacher-sections";
+import { useHomeOrder } from "@/hooks/use-home-order";
+import { TEACHER_CARDS } from "@/lib/home-order";
 import { ClassSelect, useClassScope } from "@/components/teacher/class-picker";
 
 
@@ -36,6 +37,7 @@ export default function TeacherHome() {
   const scope = useClassScope();
   const { data, loading, error, reload } = useApi<Dashboard>("dashboard", scope.class_id ? { class_id: scope.class_id } : {}, { enabled: scope.ready });
   const user = session.user();
+  const order = useHomeOrder();
 
   const stats: { label: string; value: number; icon: Icon3DName; suffix?: string }[] = [
     { label: "الأطفال", value: data?.kids ?? 0, icon: "cap" },
@@ -64,9 +66,9 @@ export default function TeacherHome() {
       </BlurFade>
 
       <LiveBanner teacher />
-      {/* الأقسام الثلاثة: كل كارت بيفتح شاشة فيها كل الوظائف */}
-      <section aria-label="الأقسام" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {SECTIONS.map((sec, i) => {
+      {/* «تعلّم المنصة» والأقسام الثلاثة: كل كارت بيفتح شاشته، والترتيب بيتحدد من «ترتيب الأقسام» */}
+      <section aria-label="الأقسام" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {order("home", TEACHER_CARDS, (c) => c.href).map((sec, i) => {
           const badge = sec.id === "lessons" ? data?.drafts ?? 0 : sec.id === "kids" ? data?.newSuggestions ?? 0 : 0;
           return (
             <BlurFade key={sec.id} delay={0.05 + i * 0.05} className="h-full">

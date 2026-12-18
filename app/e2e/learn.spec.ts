@@ -7,7 +7,7 @@ const SA = { user_id: "SA", name: "احمد", role: "superadmin", class_id: "", 
 const V1 = { video_id: "V1", title: "الدخول لأول مرة", description: "اكتب كود الفصل", kind: "youtube", ref: "dQw4w9WgXcQ", rkey: "", created_at: "x", unread: 1 };
 const V2 = { video_id: "V2", title: "سماع المحاضرة", description: "", kind: "drive", ref: "1AbCdEfGhIjKlMnOp", rkey: "", created_at: "x", unread: 0 };
 const DATA = { sections: [{ section_id: "A", title: "البداية", hint: "أول خطوات", videos: ["V1", "V2"] }, { section_id: "B", title: "المحاضرات", hint: "", videos: ["V2"] }], videos: [V1, V2] };
-const ADMIN = { unread: 1, sections: [{ ...DATA.sections[0], visible: true, orders: {} }, { ...DATA.sections[1], visible: true, orders: {} }], videos: [{ ...V1, audience: ["student", "parent", "teacher", "admin"], visible: true, section_ids: ["A"] }, { ...V2, audience: ["admin"], visible: true, section_ids: ["A", "B"] }] };
+const ADMIN = { unread: 1, sectionOrders: {}, sections: [{ ...DATA.sections[0], visible: true, orders: {} }, { ...DATA.sections[1], visible: true, orders: {} }], videos: [{ ...V1, audience: ["student", "parent", "teacher", "admin"], visible: true, section_ids: ["A"] }, { ...V2, audience: ["admin"], visible: true, section_ids: ["A", "B"] }] };
 
 async function mock(page: Page, user: object, key = "") {
   const calls: Call[] = [];
@@ -146,7 +146,12 @@ test("المطوّر: ترتيب الفيديوهات جوه القسم، وتر
   await page.mouse.up();
   await expect(items.nth(0)).toContainText(V2.title);
   await noOverflow(page);
+  // ترتيب الأقسام نفسها عند نوع حساب
+  await page.getByRole("button", { name: "المعلمات الأدمن" }).click();
+  const secs = page.getByRole("list", { name: "ترتيب الأقسام" }).getByRole("listitem");
+  await secs.nth(0).getByRole("button", { name: /لتحت/ }).click();
+  await expect(secs.nth(0)).toContainText("المحاضرات");
   await page.getByRole("button", { name: "حفظ الترتيب" }).click();
   await expect(page.getByRole("button", { name: "حفظ الترتيب" })).toHaveCount(0);
-  expect(calls.find((c) => c.action === "learnOrder")?.orders).toEqual([{ role: "student", section_id: "A", ids: ["V2", "V1"] }, { role: "", section_id: "A", ids: ["V2", "V1"] }]);
+  expect(calls.find((c) => c.action === "learnOrder")?.orders).toEqual([{ role: "student", section_id: "A", ids: ["V2", "V1"] }, { role: "", section_id: "A", ids: ["V2", "V1"] }, { role: "admin", section_id: "*", ids: ["B", "A"] }]);
 });
