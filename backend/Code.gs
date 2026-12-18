@@ -25,8 +25,12 @@ const SCHEMA = {
   Points:       ['user_id', 'points', 'reason', 'at'],
   Suggestions:  ['id', 'from_user', 'role', 'text', 'audio_file_id', 'status', 'at', 'reply', 'reply_by', 'reply_at'],
   // رسائل المنتهى: من المطوّر/الأدمن لجمهور (الكل، دور، فصل، شخص)، وقراءتها لكل مستخدم
-  Messages:     ['msg_id', 'kind', 'audience', 'class_id', 'user_id', 'body', 'popup', 'by', 'at', 'ref'],
+  // الإعلانات (kind=ann) في نفس الجدول: عنوان، لينك، ثواني قبل التخطي، موعد بداية ونهاية (ملّي ثانية)، تثبيت، تصويت، زرار «ابدأ»، رسالة صوتية
+  Messages:     ['msg_id', 'kind', 'audience', 'class_id', 'user_id', 'body', 'popup', 'by', 'at', 'ref', 'title', 'link', 'skip', 'starts_at', 'ends_at', 'pinned', 'poll', 'cta', 'audio', 'pushed'],
   MsgReads:     ['key', 'user_id', 'msg_id', 'at'],
+  // التصويت في الإعلانات (صوت واحد لكل شخص) والردود السريعة على الرسايل (key = user_id:msg_id)
+  MsgVotes:     ['key', 'user_id', 'msg_id', 'choice', 'at'],
+  MsgReacts:    ['key', 'user_id', 'msg_id', 'react', 'at'],
   BotState:     ['chat_id', 'state', 'data', 'at'],
   AuditLog:     ['at', 'user_id', 'role', 'action', 'target_type', 'target_id', 'details_json', 'imp_by'],
   LoginAttempts:['key', 'fails', 'first_at', 'locked_until'],
@@ -1280,6 +1284,7 @@ function platformFile_(id) {
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(v)) throw new Error('الملف غير صالح');
   // تلاوة الطفل خاصة به: لا تُستخدم في محاضرة أو صورة أو مرفق (وإلا تُشارك للعامة ويسمعها الفصل كله)
   if (rows_('Recitations').some(r => String(r.file_id) === v)) throw new Error('الملف غير صالح');
+  if (rows_('Messages').some(m => m.audio && String(m.audio) === v)) throw new Error('الملف غير صالح');
   const folders = ['audio', 'images'].map(k => prop_('FOLDER_' + k)).filter(Boolean);
   try {
     const it = DriveApp.getFileById(v).getParents();
@@ -1608,6 +1613,9 @@ function canHearAudio_(me, p, id) {
   if (rows_('ProphetContent').some(c => c.kind === 'audio' && c.file_id === id && (isT || (truthy_(c.approved) && truthy_(c.visible))))) return true;
   // تسجيل صوتي مرفق بذكر أو دعاء أو حديث: للمعلمات، وللطفل لو مفتوح لفصله
   if (['AzkarRelease', 'DuaRelease', 'HadithRelease'].some(sh => rows_(sh).some(r => r.file_kind === 'audio' && String(r.file_id) === String(id) && (isT || (me.role === 'student' && classList_(r.classes).indexOf(String(me.class_id)) >= 0))))) return true;
+  // رسالة صوتية من المنتهى: اللي وصلته الرسالة (وبدأت)، وصاحبها، والمطوّر
+  const vm = rows_('Messages').find(m => m.audio && String(m.audio) === String(id));
+  if (vm) return vm.by === me.user_id || me.role === 'superadmin' || (msgStarted_(vm) && msgFor_(vm, rows_('Users').find(u => u.user_id === me.user_id) || me));
   // تلاوة طفل: صاحبها، ومعلمات فصله، وولي أمره المربوط فقط (الملف غير مشارك للعامة)
   const rec = rows_('Recitations').find(r => String(r.file_id) === String(id));
   if (!rec) return false;
@@ -2183,6 +2191,8 @@ function pushTick() {
   try {
     try { autoEndLive_(); } catch (e) { console.error(e); }
     if (!pushDue) return; // صحيان للمحاضرة فقط
+    let msgNext = 0;
+    try { msgNext = schedPush_(now); } catch (e) { console.error(e); }
     props_().setProperty('PUSH_NEXT', String(now + 300)); // لو الدورة فشلت: نعيد بعد ٥ دقائق مش كل دقيقة
     const last = Number(prop_('PUSH_LAST') || now - 300);
     props_().setProperty('PUSH_LAST', String(now));
@@ -2206,6 +2216,7 @@ function pushTick() {
       if (hit) queuePush_(s.sub_id, { kind: hit[1], idx: hit[2], ts: hit[0] }); // ts: الجهاز يعرف الموعد فما يكررهوش
       if (hit || due.indexOf(s.sub_id) >= 0) send.push(s);
     });
+    if (msgNext && msgNext < soonest) soonest = Math.max(now + 30, msgNext);
     props_().setProperty('PUSH_NEXT', String(soonest));
     if (!send.length) return;
     const reqs = send.map(s => pushRequest_(s.endpoint));
@@ -4000,6 +4011,7 @@ Object.assign(ACTIONS, {
 /* ============ مصادر النجوم (لوحة المعلمة والأدمن والمطوّر) ============
  * كل نجمة متسجلة في Points بسببها (reason)، فبنصنّف السبب لمصدر واضح ونجمّع لكل طفل في الفصل. */
 const STAR_CATS = [
+  { id: 'prayer', label: 'تحفيز الصلاة', re: /^تحفيز على الصلاة/ },
   { id: 'games', label: 'الألعاب', re: /^لعبة/ },
   { id: 'live', label: 'المحاضرات المباشرة', re: /محاضرة مباشرة/ },
   { id: 'lectures', label: 'سماع المحاضرات', re: /^حضور محاضرة/ },
@@ -4045,17 +4057,27 @@ Object.assign(ACTIONS, {
 });
 
 
-/* ============ رسائل المنتهى + الرد على الاقتراحات ============
- * المطوّر يبعت للكل أو لدور أو لفصل أو لشخص، والأدمن لفصلها بس. الرسالة تظهر نافذة أول ما المستخدم يفتح المنصة،
- * وتفضل في «رسائلي» (شات من اتجاه واحد: الأطفال بيردوا من صندوق الاقتراحات). {الاسم} بيتبدل باسم كل مستخدم.
- * الرد على اقتراح = رسالة خاصة لصاحبه + بيظهر تحت الاقتراح لكل اللي يقدر يشوفه. */
+/* ============ رسائل المنتهى + الإعلانات + الرد على الاقتراحات ============
+ * المطوّر يبعت للكل أو لدور أو لفصل أو لشخص، والأدمن لفصلها بس. نوعين:
+ *  - رسالة (kind=msg): تظهر سحابة تحت أيقونة الرسائل وتفضل في «رسائلي» (شات في الاتجاهين).
+ *  - إعلان (kind=ann): يظهر على الشاشة كلها أول ما يدخل (تخطي بعد skip ثواني)، ويفضل في «لوحة الإعلانات» لحد ends_at.
+ * الاتنين ممكن يكون فيهم لينك (يوتيوب/درايف/صورة تتعرض جوه المنصة)، ورسالة صوتية، وموعد إرسال (starts_at).
+ * الإعلان كمان ممكن يكون فيه تصويت (poll) وزرار «ابدأ» لمكان في المنصة (cta)، ويتثبّت فوق.
+ * الأزرار زي {الاسم} و{النجوم} بتتبدل بقيم كل مستخدم وقت ما يفتح الرسالة. */
 Object.assign(POLICY, {
-  sendMessage: { min: 'admin', write: 1, audit: 1 }, sentMessages: { min: 'admin' },
-  inbox: { min: 'student', parent: 1 }, msgRead: { min: 'student', write: 1, parent: 1 },
+  sendMessage: { min: 'admin', write: 1, audit: 1 }, sentMessages: { min: 'admin' }, msgPreview: { min: 'admin' },
+  msgRemind: { min: 'admin', write: 1 }, msgDelete: { min: 'admin', write: 1, audit: 1 }, annSet: { min: 'admin', write: 1, audit: 1 },
+  inbox: { min: 'student', parent: 1 }, msgRead: { min: 'student', write: 1, parent: 1 }, annBoard: { min: 'student', parent: 1 },
+  msgReact: { min: 'student', write: 1, parent: 1 }, msgVote: { min: 'student', write: 1, parent: 1 },
   suggestReply: { min: 'admin', write: 1, audit: 1 }, mySuggestions: { min: 'student' },
-  msgSend: { min: 'student', write: 1, parent: 1 }, convos: { min: 'admin' }, convo: { min: 'admin' }
+  msgSend: { min: 'student', write: 1, parent: 1 }, convos: { min: 'admin' }, convo: { min: 'admin' },
+  bulletinSet: { min: 'superadmin', write: 1, audit: 1 }
 });
 const MSG_AUD = ['all', 'student', 'teacher', 'parent', 'class', 'user'];
+const MSG_REACTS = ['jzk', 'insha', 'heart', 'ameen'];
+const ANN_SKIP = [0, 3, 5, 10];
+const ANN_CTA = ['quran', 'azkar', 'prayer', 'journey', 'games', 'names', 'tasks', 'duas', 'hadith', 'lectures'];
+const MSG_VOICE_MAX = 2.5 * 1024 * 1024, MSG_VOICE_SEC = 120;
 // الرسالة دي للمستخدم ده؟ (المعلمات = teacher و admin)
 function msgFor_(m, u) {
   const a = String(m.audience);
@@ -4067,14 +4089,77 @@ function msgFor_(m, u) {
   if (a === 'class') return u.role === 'student' && String(u.class_id) === String(m.class_id);
   return false;
 }
-// {الاسم} ← أول اسم (والمعلمة «أ. الاسم»)
-function msgText_(body, u) {
-  const first = String(u.name || '').trim().split(/\s+/)[0] || '';
-  return String(body).replace(/\{الاسم\}/g, u.role === 'teacher' || u.role === 'admin' ? 'أ. ' + first : first);
+// بدأت؟ (الرسايل المجدولة ما تظهرش قبل ميعادها) وخلصت؟ (الإعلان بمدة)
+function msgStarted_(m, now) { return !Number(m.starts_at) || Number(m.starts_at) <= (now || Date.now()); }
+function annActive_(m, now) { now = now || Date.now(); return m.kind === 'ann' && msgStarted_(m, now) && (!Number(m.ends_at) || Number(m.ends_at) > now); }
+// اليوم بتوقيت الرياض yyyymmdd (المنصة في السعودية، مفيش توقيت صيفي)
+function ksaDay_(offset) { const d = new Date(Date.now() + 3 * 3600e3 + (offset || 0) * 864e5); return Number(d.toISOString().slice(0, 10).replace(/-/g, '')); }
+
+/* ----- الأزرار ({الاسم}، {النجوم}…): بتتحسب لكل مستخدم وقت ما يفتح، والجداول بتتقري مرة واحدة في الطلب ----- */
+const MSG_VAR_RE = /\{(الاسم|النجوم|نجوم_الأسبوع|الترتيب|الفصل|المعلمة|صلوات_اليوم|أيام_المواظبة)\}/g;
+function msgCtx_() {
+  const c = {};
+  return {
+    users: () => c.users || (c.users = rows_('Users')),
+    classes: () => c.classes || (c.classes = rows_('Classes')),
+    pts: () => {
+      if (c.pts) return c.pts;
+      const wk = Date.now() - 7 * 864e5, m = {};
+      rows_('Points').forEach(r => { const o = m[r.user_id] || (m[r.user_id] = { t: 0, w: 0 }); const n = Number(r.points) || 0; o.t += n; if (new Date(r.at).getTime() >= wk) o.w += n; });
+      return (c.pts = m);
+    }
+  };
 }
-// رقم بيتغير مع أي رسالة جديدة: الأجهزة بتسأل كل دقيقة، ولو الرقم ما اتغيرش السيرفر يرد «مفيش جديد» من غير ما يفتح الجداول
-function msgVer_() { const c = CacheService.getScriptCache(); let v = c.get('msgver'); if (!v) { v = String(Date.now()); c.put('msgver', v, 21600); } return v; }
+function prayerStreak_(user_id) {
+  const all = userPrayers_(user_id);
+  const full = (d) => (all[String(d)] || []).length >= 5;
+  let i = full(ksaDay_(0)) ? 0 : -1, n = 0;
+  while (n < 400 && full(ksaDay_(i))) { n++; i--; }
+  return n;
+}
+function msgText_(body, u, ctx) {
+  const s = String(body);
+  if (s.indexOf('{') < 0) return s;
+  ctx = ctx || msgCtx_();
+  const kid = u.role === 'student', staff = u.role === 'teacher' || u.role === 'admin';
+  const first = String(u.name || '').trim().split(/\s+/)[0] || '';
+  return s.replace(MSG_VAR_RE, (_, k) => {
+    if (k === 'الاسم') return staff ? 'أ. ' + first : first;
+    if (!kid) return '';
+    if (k === 'النجوم') return arNum_((ctx.pts()[u.user_id] || {}).t || 0);
+    if (k === 'نجوم_الأسبوع') return arNum_((ctx.pts()[u.user_id] || {}).w || 0);
+    if (k === 'الترتيب') {
+      const p = ctx.pts(), mine = (p[u.user_id] || {}).t || 0;
+      const kids = ctx.users().filter(x => x.role === 'student' && !inactive_(x) && String(x.class_id) === String(u.class_id));
+      return arNum_(1 + kids.filter(x => ((p[x.user_id] || {}).t || 0) > mine).length);
+    }
+    const cls = ctx.classes().find(c => String(c.class_id) === String(u.class_id));
+    if (k === 'الفصل') return cls ? String(cls.name) : '';
+    if (k === 'المعلمة') { const t = cls && ctx.users().find(x => x.user_id === cls.teacher_id); return t ? teacherTitle_(t) : ''; }
+    if (k === 'صلوات_اليوم') return arNum_((userPrayers_(u.user_id)[String(ksaDay_(0))] || []).length);
+    if (k === 'أيام_المواظبة') return arNum_(prayerStreak_(u.user_id));
+    return '';
+  });
+}
+// نص الإشعار (واحد للكل): الأزرار بتتشال
+function pushText_(s) { return String(s).replace(MSG_VAR_RE, '').replace(/\s+/g, ' ').trim().slice(0, 90); }
+
+// رقم بيتغير مع أي رسالة جديدة: الأجهزة بتسأل كل دقيقة، ولو الرقم ما اتغيرش السيرفر يرد «مفيش جديد» من غير ما يفتح الجداول.
+// الرسايل المجدولة: MSG_NEXT = أقرب ميعاد بداية/نهاية، ولما يعدّي الرقم بيتغير فالأجهزة تجيب الجديد
+function msgVer_() {
+  const c = CacheService.getScriptCache();
+  const nx = Number(prop_('MSG_NEXT') || 0);
+  if (nx && Date.now() >= nx) { bumpMsgVer_(); const e = msgNextEdge_(); if (e) props_().setProperty('MSG_NEXT', String(e)); else props_().deleteProperty('MSG_NEXT'); }
+  let v = c.get('msgver'); if (!v) { v = String(Date.now()); c.put('msgver', v, 21600); } return v;
+}
 function bumpMsgVer_() { CacheService.getScriptCache().put('msgver', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); }
+function msgNextEdge_() {
+  const now = Date.now(); let nx = 0;
+  rows_('Messages').forEach(m => [Number(m.starts_at), Number(m.ends_at)].forEach(t => { if (t > now && (!nx || t < nx)) nx = t; }));
+  return nx;
+}
+function msgWake_(t) { t = Number(t) || 0; if (!t || t <= Date.now()) return; const cur = Number(prop_('MSG_NEXT') || 0); if (!cur || t < cur) props_().setProperty('MSG_NEXT', String(t)); }
+
 function pushUsers_(ids, item) {
   try {
     const set = {}; ids.forEach(i => { set[i] = 1; });
@@ -4084,20 +4169,115 @@ function pushUsers_(ids, item) {
     UrlFetchApp.fetchAll(subs.map(x => pushRequest_(x.endpoint)));
   } catch (e) { console.error(e); }
 }
-function msgOut_(m, u, read, users) {
-  const mine = m.kind === 'user' && m.by === u.user_id, s = users && users[m.by];
-  return { msg_id: m.msg_id, kind: m.kind, body: mine ? String(m.body) : msgText_(m.body, u), popup: !mine && truthy_(m.popup), at: m.at, ref: String(m.ref || ''), read: mine || !!read, mine, from: s ? teacherTitle_(s) : '' };
+// لينك: https بس، من غير مسافات ولا علامات HTML، و٥٠٠ حرف على الأكثر
+function cleanLink_(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (s.length > 500 || !/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:[/?#][^\s<>"'`\\]*)?$/.test(s)) throw new Error('اللينك لازم يبدأ بـ https:// ومن غير مسافات');
+  return s;
 }
-// شات المستخدم: الرسايل الجاية له + اللي هو بعتها للمنتهى
-function threadOf_(u, all) { return all.filter(m => (m.kind === 'user' ? m.by === u.user_id : msgFor_(m, u) && m.by !== u.user_id)); }
+// رسالة صوتية (Base64) من المطوّر/الأدمن: نوع صوت حقيقي، دقيقتين على الأكثر، والملف خاص (بيتسمع من المنصة بس)
+function saveVoice_(v, me) {
+  const mime = String(v.mime || '').toLowerCase().split(';')[0].trim();
+  if (!Object.prototype.hasOwnProperty.call(REC_MIME, mime)) throw new Error('نوع التسجيل غير مدعوم');
+  const data = String(v.data || '');
+  if (data.length > Math.ceil(MSG_VOICE_MAX / 3) * 4 + 8 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(data)) throw new Error('التسجيل غير صالح أو أطول من دقيقتين');
+  const dur = Math.round(Number(v.duration));
+  if (!(dur >= 1 && dur <= MSG_VOICE_SEC)) throw new Error('الرسالة الصوتية دقيقتين على الأكثر');
+  let bytes;
+  try { bytes = Utilities.base64Decode(data.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { throw new Error('التسجيل غير صالح'); }
+  if (bytes.length < 800 || bytes.length > MSG_VOICE_MAX || !audioMagic_(bytes)) throw new Error('التسجيل غير صالح');
+  rate_('voice:' + me.user_id, 30, 86400);
+  const f = DriveApp.getFolderById(prop_('FOLDER_audio')).createFile(Utilities.newBlob(bytes, mime, 'voice-' + me.user_id + '-' + Date.now() + '.' + REC_MIME[mime]));
+  return f.getId();
+}
+function pollOf_(m) { try { const p = JSON.parse(String(m.poll || '')); return p && Array.isArray(p.options) ? p : null; } catch (e) { return null; } }
+
+function msgOut_(m, u, read, users, ctx, extra) {
+  const mine = m.kind === 'user' && m.by === u.user_id, s = users && users[m.by];
+  const o = { msg_id: m.msg_id, kind: m.kind, body: mine ? String(m.body) : msgText_(m.body, u, ctx), popup: !mine && truthy_(m.popup), at: m.at, ref: String(m.ref || ''),
+    read: mine || !!read, mine, from: s ? teacherTitle_(s) : '', link: String(m.link || ''), audio: String(m.audio || ''), react: extra && extra.react ? extra.react : '' };
+  if (m.kind === 'ann') {
+    const poll = pollOf_(m);
+    Object.assign(o, { title: msgText_(m.title, u, ctx), skip: Number(m.skip) || 0, pinned: truthy_(m.pinned), cta: String(m.cta || ''), ends_at: Number(m.ends_at) || 0, starts_at: Number(m.starts_at) || 0 });
+    if (poll) {
+      const voted = extra && extra.vote !== undefined ? extra.vote : -1;
+      o.poll = { options: poll.options, mine: voted };
+      // النتيجة: للي صوّت وللكادر
+      if (voted >= 0 || (extra && extra.staff)) o.poll.counts = extra && extra.counts ? extra.counts : poll.options.map(() => 0);
+    }
+  }
+  return o;
+}
+// شات المستخدم: الرسايل الجاية له (اللي بدأت) + اللي هو بعتها للمنتهى (من غير الإعلانات)
+function threadOf_(u, all, now) { return all.filter(m => m.kind !== 'ann' && (m.kind === 'user' ? m.by === u.user_id : msgFor_(m, u) && m.by !== u.user_id && msgStarted_(m, now))); }
 // مين من الكادر يشوف شات المستخدم ده: المطوّر الكل، والأدمن أطفال وكادر فصلها
 function canSeeConvo_(me, u) { return me.role === 'superadmin' || (me.role === 'admin' && String(u.class_id) === String(me.class_id)); }
+// رسالة/إعلان يقدر المستخدم يتفاعل معاه (وصله وبدأ)
+function visibleMsg_(id, me) {
+  const m = rows_('Messages').find(x => x.msg_id === String(id || ''));
+  const u = rows_('Users').find(x => x.user_id === me.user_id) || me;
+  if (!m || m.kind === 'user' || !msgStarted_(m) || !(msgFor_(m, u) || m.by === me.user_id || me.role === 'superadmin')) throw new Error('الرسالة غير موجودة');
+  return m;
+}
+// الإعلانات اللي تخص المستخدم (أو كلها للمطوّر) بنتايج التصويت والتفاعل
+function annsFor_(u, all, ctx, opts) {
+  const now = Date.now(), sa = u.role === 'superadmin';
+  const list = all.filter(m => annActive_(m, now) && (sa || (msgFor_(m, u) && m.by !== u.user_id) || (opts && opts.own && m.by === u.user_id)));
+  if (!list.length) return [];
+  const ids = {}; list.forEach(m => { ids[m.msg_id] = 1; });
+  const read = {}, votes = {}, counts = {}, reacts = {};
+  rows_('MsgReads').forEach(r => { if (r.user_id === u.user_id && ids[r.msg_id]) read[r.msg_id] = 1; });
+  rows_('MsgVotes').forEach(v => { if (!ids[v.msg_id]) return; const c = counts[v.msg_id] || (counts[v.msg_id] = []); c[Number(v.choice)] = (c[Number(v.choice)] || 0) + 1; if (v.user_id === u.user_id) votes[v.msg_id] = Number(v.choice); });
+  rows_('MsgReacts').forEach(r => { if (r.user_id === u.user_id && ids[r.msg_id]) reacts[r.msg_id] = String(r.react); });
+  const users = {}; ctx.users().forEach(x => { users[x.user_id] = x; });
+  const staff = RANK[u.role] >= RANK.admin;
+  return list.map(m => {
+    const poll = pollOf_(m), c = counts[m.msg_id] || [];
+    // الكادر ما يتفرضش عليه إعلانه ولا إعلانات غيره (بيشوفها في اللوحة بس)
+    return msgOut_(m, u, read[m.msg_id] || sa || m.by === u.user_id, users, ctx, { react: reacts[m.msg_id], vote: votes[m.msg_id], staff, counts: poll ? poll.options.map((_, i) => c[i] || 0) : null });
+  }).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.at).localeCompare(String(a.at)));
+}
+
+/* ----- نشرة الجمعة: إعلان تلقائي لكل فصل صباح الجمعة (أبطال نجوم الأسبوع + الكهف والصلاة على النبي ﷺ) ----- */
+const FRI_BODY = 'أبطال نجوم الأسبوع في {الفصل}:\n%TOP%\n\nالنهارده يوم الجمعة 🌙 متنساش سورة الكهف، والإكثار من الصلاة على النبي ﷺ.\nقال رسول الله ﷺ: «من قرأ سورة الكهف في يوم الجمعة أضاء له من النور ما بين الجمعتين» (رواه الحاكم والبيهقي، وصححه الألباني في صحيح الجامع ٦٤٧٠).';
+function fridayBulletin_() {
+  const k = new Date(Date.now() + 3 * 3600e3);
+  if (k.getUTCDay() !== 5 || k.getUTCHours() < 6 || prop_('FRI_BULLETIN') === '0') return false;
+  const day = ksaDay_(0), c = CacheService.getScriptCache();
+  if (c.get('fri:' + day)) return false;
+  return withLock_(() => {
+    c.put('fri:' + day, '1', 86400);
+    const ref = 'fri:' + day;
+    if (rows_('Messages').some(m => m.ref === ref)) return false;
+    const users = rows_('Users').filter(u => !inactive_(u)), wk = Date.now() - 7 * 864e5, w = {};
+    rows_('Points').forEach(r => { if (new Date(r.at).getTime() >= wk) w[r.user_id] = (w[r.user_id] || 0) + (Number(r.points) || 0); });
+    // لحد السبت ٦ المغرب بتوقيت الرياض
+    const ends = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + 1, 18) - 3 * 3600e3;
+    let made = false;
+    rows_('Classes').forEach(cl => {
+      const kids = users.filter(u => u.role === 'student' && String(u.class_id) === String(cl.class_id));
+      if (!kids.length) return;
+      const top = kids.filter(u => (w[u.user_id] || 0) > 0).sort((a, b) => w[b.user_id] - w[a.user_id]).slice(0, 3);
+      const medals = ['🥇', '🥈', '🥉'];
+      const lines = top.length ? top.map((u, i) => medals[i] + ' ' + String(u.name).split(/\s+/)[0] + ' (' + arNum_(w[u.user_id]) + ' نجمة)').join('\n') : 'لسه السباق مفتوح… مين هيبقى بطل الأسبوع الجاي؟ 🌟';
+      append_('Messages', { msg_id: id_('M'), kind: 'ann', audience: 'class', class_id: cl.class_id, user_id: '', body: FRI_BODY.replace('%TOP%', lines), popup: true, by: 'system', at: now_(), ref,
+        title: 'جمعة مباركة يا {الاسم} 🌙', link: '', skip: 5, starts_at: '', ends_at: ends, pinned: true, poll: '', cta: 'quran', audio: '', pushed: '' });
+      made = true;
+    });
+    if (made) { bumpMsgVer_(); msgWake_(ends); }
+    return made;
+  });
+}
 
 Object.assign(ACTIONS, {
-  // إرسال رسالة: audience = all|student|teacher|parent (المطوّر بس) أو class أو user
+  // إرسال رسالة أو إعلان: audience = all|student|teacher|parent (المطوّر بس) أو class أو user
   sendMessage: (p, me) => {
+    const kind = p.kind === 'ann' ? 'ann' : 'msg';
     const body = String(p.body || '').trim().slice(0, 1500);
-    if (!body) throw new Error('اكتب الرسالة');
+    const title = kind === 'ann' ? String(p.title || '').trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+    const link = cleanLink_(p.link);
+    if (kind === 'ann' && !title) throw new Error('اكتب عنوان الإعلان');
     const aud = String(p.audience || '');
     if (MSG_AUD.indexOf(aud) < 0) throw new Error('اختار مين تبعت له');
     const users = rows_('Users').filter(u => !inactive_(u));
@@ -4112,38 +4292,93 @@ Object.assign(ACTIONS, {
     // الأدمن: لفصلها أو لطفل/شخص في فصلها بس
     if (me.role !== 'superadmin' && ['class', 'user'].indexOf(aud) < 0) throw new Error('ليس لديك صلاحية');
     if (me.role !== 'superadmin' && aud === 'class' && String(class_id) !== String(me.class_id)) throw new Error('ليس لديك صلاحية');
+    if (aud === 'class' && !class_id) throw new Error('اختار الفصل');
+    // الموعد والمدة (ملّي ثانية): بداية لحد ٩٠ يوم قدام، ونهاية الإعلان لحد سنة
+    const now = Date.now();
+    let starts = Math.floor(Number(p.starts_at) || 0);
+    if (starts && starts <= now + 60e3) starts = 0;
+    if (starts > now + 90 * 864e5) throw new Error('الموعد بعيد أوي (٩٠ يوم على الأكثر)');
+    const ends = kind === 'ann' ? Math.floor(Number(p.ends_at) || 0) : 0;
+    if (ends && (ends <= Math.max(now, starts) + 60e3 || ends > now + 366 * 864e5)) throw new Error('ميعاد انتهاء الإعلان مش صحيح');
+    let poll = '';
+    if (kind === 'ann' && Array.isArray(p.poll) && p.poll.length) {
+      const opts = p.poll.map(o => String(o || '').trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean);
+      if (opts.length < 2 || opts.length > 4) throw new Error('التصويت من ٢ لـ ٤ اختيارات');
+      poll = JSON.stringify({ options: opts });
+    }
+    const cta = kind === 'ann' && ANN_CTA.indexOf(String(p.cta || '')) >= 0 ? String(p.cta) : '';
+    const skip = kind === 'ann' ? (ANN_SKIP.indexOf(Number(p.skip)) >= 0 ? Number(p.skip) : 5) : 0;
     rate_('msg:' + me.user_id, 30, 3600);
-    bumpMsgVer_();
-    const m = append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '' });
+    const hasVoice = !!(p.voice && p.voice.data);
+    if (!body && !hasVoice && !(kind === 'ann' && (link || poll))) throw new Error(kind === 'ann' ? 'اكتب نص الإعلان أو حط لينك' : 'اكتب الرسالة أو سجّل رسالة صوتية');
+    const audio = hasVoice ? saveVoice_(p.voice, me) : '';
+    const push = p.push !== false;
+    const m = append_('Messages', { msg_id: id_('M'), kind, audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '',
+      title, link, skip, starts_at: starts || '', ends_at: ends || '', pinned: kind === 'ann' && p.pinned === true, poll, cta, audio, pushed: starts && push ? 'wait' : '' });
+    bumpMsgVer_(); msgWake_(starts); msgWake_(ends);
     const to = users.filter(u => msgFor_(m, u) && u.user_id !== me.user_id);
-    if (p.push !== false && to.length) pushUsers_(to.map(u => u.user_id), { kind: 'msg', title: 'رسالة من ' + teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' 💌', body: msgText_(body, { name: '', role: 'student' }).replace(/\s+/g, ' ').slice(0, 90), url: '/' });
-    return { msg_id: m.msg_id, sent: to.length };
+    if (push && starts) pushWakeAt_(Math.ceil(starts / 1000));
+    if (push && !starts && to.length) pushUsers_(to.map(u => u.user_id), msgPushItem_(m, me.user_id));
+    return { msg_id: m.msg_id, sent: to.length, scheduled: !!starts };
   },
 
-  // الرسائل اللي بعتها (المطوّر يشوف الكل، والأدمن رسايلها): كام واحد شافها من كام
+  // معاينة الرسالة عند طفل حقيقي (أو أول طفل في الفصل) قبل الإرسال
+  msgPreview: (p, me) => {
+    const users = rows_('Users').filter(u => !inactive_(u));
+    let u = p.user_id ? users.find(x => x.user_id === String(p.user_id)) : null;
+    if (u && me.role !== 'superadmin' && String(u.class_id) !== String(me.class_id)) u = null;
+    if (!u) { const c = me.role === 'superadmin' && !p.class_id ? '' : cls_(me, p); u = users.find(x => x.role === 'student' && (!c || String(x.class_id) === String(c))); }
+    if (!u) return { name: '', body: String(p.body || ''), title: String(p.title || '') };
+    const ctx = msgCtx_();
+    return { name: String(u.name), body: msgText_(String(p.body || '').slice(0, 1500), u, ctx), title: msgText_(String(p.title || '').slice(0, 80), u, ctx) };
+  },
+
+  // الرسائل والإعلانات اللي بعتها (المطوّر يشوف الكل، والأدمن بتاعتها): كام واحد شافها، والتفاعل، ونتيجة التصويت
   sentMessages: (p, me) => {
-    const users = rows_('Users').filter(u => !inactive_(u)), reads = rows_('MsgReads');
-    return rows_('Messages').filter(m => m.kind === 'msg' && (me.role === 'superadmin' || m.by === me.user_id)).slice(-50).reverse().map(m => {
+    const users = rows_('Users').filter(u => !inactive_(u)), reads = rows_('MsgReads'), votes = rows_('MsgVotes'), reacts = rows_('MsgReacts'), classes = rows_('Classes');
+    const named = {}; rows_('Users').forEach(u => { named[u.user_id] = u; });
+    return rows_('Messages').filter(m => (m.kind === 'msg' || m.kind === 'ann') && (me.role === 'superadmin' || m.by === me.user_id)).slice(-60).reverse().map(m => {
       const to = users.filter(u => msgFor_(m, u) && u.user_id !== m.by);
       const seen = reads.filter(r => r.msg_id === m.msg_id).length;
-      const cls = m.class_id ? rows_('Classes').find(c => c.class_id === m.class_id) : null, one = m.user_id ? users.find(u => u.user_id === m.user_id) : null;
-      return { msg_id: m.msg_id, body: m.body, audience: m.audience, target: cls ? cls.name : one ? one.name : '', at: m.at, total: to.length, seen };
+      const cls = m.class_id ? classes.find(c => c.class_id === m.class_id) : null, one = m.user_id ? users.find(u => u.user_id === m.user_id) : null;
+      const rc = {}; reacts.forEach(r => { if (r.msg_id === m.msg_id) rc[r.react] = (rc[r.react] || 0) + 1; });
+      const poll = pollOf_(m), pc = poll ? poll.options.map(() => 0) : null;
+      if (pc) votes.forEach(v => { if (v.msg_id === m.msg_id && pc[Number(v.choice)] !== undefined) pc[Number(v.choice)]++; });
+      return { msg_id: m.msg_id, kind: m.kind, title: String(m.title || ''), body: m.body, link: String(m.link || ''), audio: String(m.audio || ''), audience: m.audience,
+        target: cls ? cls.name : one ? one.name : '', at: m.at, total: to.length, seen, reacts: rc, poll: poll ? { options: poll.options, counts: pc } : null,
+        starts_at: Number(m.starts_at) || 0, ends_at: Number(m.ends_at) || 0, pinned: truthy_(m.pinned), cta: String(m.cta || ''),
+        scheduled: !msgStarted_(m), active: m.kind === 'ann' ? annActive_(m) : true, auto: m.by === 'system', by: named[m.by] ? teacherTitle_(named[m.by]) : 'المنتهى' };
     });
   },
 
-  // رسايلي: الأحدث الأول، وغير المقروء عليه علامة (والنافذة للي popup ولسه ما اتقريتش)
+  // رسايلي + الإعلانات: الأحدث الأول، وغير المقروء عليه علامة
   inbox: (p, me) => {
+    try { fridayBulletin_(); } catch (e) { console.error(e); }
     const ver = msgVer_();
     if (p.since && String(p.since) === ver) return { same: true, ver };
-    const u = rows_('Users').find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
-    const read = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
-    const users = {}; rows_('Users').forEach(x => { users[x.user_id] = x; });
-    const list = threadOf_(u, rows_('Messages')).slice(-150).reverse().map(m => msgOut_(m, u, read[m.msg_id], users));
-    return { unread: list.filter(m => !m.read).length, messages: list, ver };
+    const ctx = msgCtx_();
+    const u = ctx.users().find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
+    const all = rows_('Messages'), now = Date.now();
+    const thread = threadOf_(u, all, now).slice(-150);
+    const ids = {}; thread.forEach(m => { ids[m.msg_id] = 1; });
+    const read = {}, reacts = {};
+    rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
+    rows_('MsgReacts').forEach(r => { if (r.user_id === me.user_id && ids[r.msg_id]) reacts[r.msg_id] = String(r.react); });
+    const users = {}; ctx.users().forEach(x => { users[x.user_id] = x; });
+    const list = thread.reverse().map(m => msgOut_(m, u, read[m.msg_id], users, ctx, { react: reacts[m.msg_id] }));
+    const anns = annsFor_(u, all, ctx);
+    return { unread: list.filter(m => !m.read).length, messages: list, anns, annUnread: anns.filter(a => !a.read).length, ver };
+  },
+
+  // لوحة الإعلانات: الشغالة دلوقتي (والمطوّر يشوف كلها، والأدمن كمان اللي بعتتها)
+  annBoard: (p, me) => {
+    const ctx = msgCtx_();
+    const u = ctx.users().find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
+    return annsFor_(u, rows_('Messages'), ctx, { own: RANK[me.role] >= RANK.admin });
   },
 
   msgRead: (p, me) => {
-    const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).slice(0, 50);
+    const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).filter(i => /^[A-Za-z0-9_-]{1,40}$/.test(i)).slice(0, 50);
     if (!ids.length) return true;
     return withLock_(() => {
       const have = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) have[r.msg_id] = 1; });
@@ -4152,7 +4387,75 @@ Object.assign(ACTIONS, {
     });
   },
 
-  // الرد على اقتراح: يتحفظ تحت الاقتراح، ويوصل لصاحبه رسالة خاصة (نافذة + إشعار)
+  // رد سريع (جزاك الله خيرًا، إن شاء الله، ❤️، آمين) — واحد لكل رسالة، ويتغير أو يتشال
+  msgReact: (p, me) => {
+    const react = String(p.react || '');
+    if (react && MSG_REACTS.indexOf(react) < 0) throw new Error('رد غير معروف');
+    const m = visibleMsg_(p.msg_id, me);
+    if (m.by === me.user_id) throw new Error('الرسالة دي بتاعتك');
+    rate_('react:' + me.user_id, 120, 3600);
+    return withLock_(() => {
+      const key = me.user_id + ':' + m.msg_id, old = rows_('MsgReacts').find(r => r.key === key);
+      if (!react) { if (old) remove_('MsgReacts', 'key', key); }
+      else if (old) update_('MsgReacts', 'key', key, { react, at: now_() });
+      else append_('MsgReacts', { key, user_id: me.user_id, msg_id: m.msg_id, react, at: now_() });
+      bumpMsgVer_();
+      return { react };
+    });
+  },
+
+  // التصويت في إعلان: صوت واحد لكل شخص (ما يتغيرش)
+  msgVote: (p, me) => {
+    const m = visibleMsg_(p.msg_id, me), poll = pollOf_(m), choice = Math.floor(Number(p.choice));
+    if (!poll || !annActive_(m)) throw new Error('التصويت خلص');
+    if (!(choice >= 0 && choice < poll.options.length)) throw new Error('اختار من الاختيارات');
+    rate_('vote:' + me.user_id, 60, 3600);
+    return withLock_(() => {
+      const key = me.user_id + ':' + m.msg_id;
+      if (rows_('MsgVotes').some(v => v.key === key)) throw new Error('صوتك اتسجل قبل كده');
+      append_('MsgVotes', { key, user_id: me.user_id, msg_id: m.msg_id, choice, at: now_() });
+      const counts = poll.options.map(() => 0);
+      rows_('MsgVotes').forEach(v => { if (v.msg_id === m.msg_id && counts[Number(v.choice)] !== undefined) counts[Number(v.choice)]++; });
+      bumpMsgVer_();
+      return { choice, counts };
+    });
+  },
+
+  // تذكير اللي لسه ما شافوش الرسالة/الإعلان (إشعار على الموبايل) — مرة كل ساعة للرسالة
+  msgRemind: (p, me) => {
+    const m = ownMsg_(p.msg_id, me);
+    if (!msgStarted_(m)) throw new Error('الرسالة لسه ما اتبعتتش');
+    rate_('remind:' + m.msg_id, 1, 3600);
+    const seen = {}; rows_('MsgReads').forEach(r => { if (r.msg_id === m.msg_id) seen[r.user_id] = 1; });
+    const to = rows_('Users').filter(u => !inactive_(u) && msgFor_(m, u) && u.user_id !== m.by && !seen[u.user_id]).map(u => u.user_id);
+    if (to.length) pushUsers_(to, msgPushItem_(m, m.by, true));
+    return { reminded: to.length };
+  },
+
+  // مسح رسالة أو إعلان (صاحبها أو المطوّر)
+  msgDelete: (p, me) => withLock_(() => {
+    const m = ownMsg_(p.msg_id, me);
+    remove_('Messages', 'msg_id', m.msg_id);
+    bumpMsgVer_();
+    return true;
+  }),
+
+  // تثبيت الإعلان فوق، أو إنهاؤه دلوقتي
+  annSet: (p, me) => withLock_(() => {
+    const m = ownMsg_(p.msg_id, me);
+    if (m.kind !== 'ann') throw new Error('ده مش إعلان');
+    const patch = {};
+    if (p.pinned !== undefined) patch.pinned = p.pinned === true;
+    if (p.end === true) patch.ends_at = Date.now();
+    update_('Messages', 'msg_id', m.msg_id, patch);
+    bumpMsgVer_();
+    return true;
+  }),
+
+  // نشرة الجمعة التلقائية: تشغيل/إيقاف (المطوّر)، ومن غير on بترجع الحالة بس
+  bulletinSet: (p) => { if (p.on !== undefined) props_().setProperty('FRI_BULLETIN', p.on === false ? '0' : '1'); return { on: prop_('FRI_BULLETIN') !== '0' }; },
+
+  // الرد على اقتراح: يتحفظ تحت الاقتراح، ويوصل لصاحبه رسالة خاصة (سحابة + إشعار)
   suggestReply: (p, me) => {
     const text = String(p.text || '').trim().slice(0, 1000);
     if (!text) throw new Error('اكتب الرد');
@@ -4161,7 +4464,7 @@ Object.assign(ACTIONS, {
     update_('Suggestions', 'id', sg.id, { reply: text, reply_by: me.user_id, reply_at: now_(), status: 'تم الرد' });
     bumpMsgVer_();
     append_('Messages', { msg_id: id_('M'), kind: 'reply', audience: 'user', class_id: '', user_id: sg.from_user, body: text, popup: true, by: me.user_id, at: now_(), ref: String(sg.text).slice(0, 140) });
-    pushUsers_([sg.from_user], { kind: 'msg', title: teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' رد على اقتراحك 💌', body: text.replace(/\s+/g, ' ').slice(0, 90), url: '/' });
+    pushUsers_([sg.from_user], { kind: 'msg', title: teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' رد على اقتراحك 💌', body: pushText_(text), url: '/' });
     return true;
   },
 
@@ -4175,7 +4478,7 @@ Object.assign(ACTIONS, {
     // إشعار للمطوّر (مرة كل ٥ دقايق مهما كترت الرسايل)
     try {
       const c = CacheService.getScriptCache();
-      if (!c.get('msn')) { c.put('msn', '1', 300); const u = rows_('Users').find(x => x.user_id === me.user_id) || {}; pushUsers_(rows_('Users').filter(x => x.role === 'superadmin' && !inactive_(x)).map(x => x.user_id), { kind: 'msg', title: 'رسالة جديدة من ' + String(u.name || ''), body: body.replace(/\s+/g, ' ').slice(0, 90), url: '/teacher/chats/' }); }
+      if (!c.get('msn')) { c.put('msn', '1', 300); const u = rows_('Users').find(x => x.user_id === me.user_id) || {}; pushUsers_(rows_('Users').filter(x => x.role === 'superadmin' && !inactive_(x)).map(x => x.user_id), { kind: 'msg', title: 'رسالة جديدة من ' + String(u.name || ''), body: pushText_(body), url: '/teacher/chats/' }); }
     } catch (e) { console.error(e); }
     return { msg_id: m.msg_id, at: m.at };
   },
@@ -4188,11 +4491,12 @@ Object.assign(ACTIONS, {
     const read = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) read[r.msg_id] = 1; });
     const by = {};
     rows_('Messages').forEach(m => {
+      if (m.kind === 'ann' || (m.kind !== 'user' && !msgStarted_(m))) return;
       const uid = m.kind === 'user' ? m.by : m.audience === 'user' ? m.user_id : '';
       const u = users[uid];
       if (!u || !canSeeConvo_(me, u)) return;
       const c = by[uid] || (by[uid] = { user_id: uid, name: u.name, avatar: u.avatar, role: u.role, last: '', at: '', unread: 0, theirs: 0 });
-      c.last = String(m.body).slice(0, 80); c.at = m.at;
+      c.last = String(m.body || (m.audio ? '🎙️ رسالة صوتية' : '')).slice(0, 80); c.at = m.at;
       if (m.kind === 'user') { c.theirs++; if (!read[m.msg_id]) c.unread++; }
     });
     const list = Object.keys(by).map(k => by[k]).filter(c => c.theirs).sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -4204,13 +4508,15 @@ Object.assign(ACTIONS, {
     const u = rows_('Users').find(x => x.user_id === String(p.user_id || ''));
     if (!u || !canSeeConvo_(me, u)) throw new Error('المحادثة غير موجودة');
     const users = {}; rows_('Users').forEach(x => { users[x.user_id] = x; });
-    const list = rows_('Messages').filter(m => (m.kind === 'user' && m.by === u.user_id) || (m.audience === 'user' && m.user_id === u.user_id)).slice(-150);
+    const list = rows_('Messages').filter(m => (m.kind === 'user' && m.by === u.user_id) || (m.kind !== 'ann' && m.audience === 'user' && m.user_id === u.user_id && msgStarted_(m))).slice(-150);
     const unread = list.filter(m => m.kind === 'user').map(m => m.msg_id);
     if (unread.length) withLock_(() => {
       const have = {}; rows_('MsgReads').forEach(r => { if (r.user_id === me.user_id) have[r.msg_id] = 1; });
       unread.filter(i => !have[i]).forEach(i => append_('MsgReads', { key: me.user_id + ':' + i, user_id: me.user_id, msg_id: i, at: now_() }));
     });
-    return { user: { user_id: u.user_id, name: u.name, avatar: u.avatar, role: u.role }, messages: list.map(m => ({ msg_id: m.msg_id, kind: m.kind, body: m.kind === 'user' ? String(m.body) : msgText_(m.body, u), at: m.at, ref: String(m.ref || ''), from_user: m.kind === 'user', by: users[m.by] ? teacherTitle_(users[m.by]) : '' })) };
+    const reacts = {}; rows_('MsgReacts').forEach(r => { if (r.user_id === u.user_id) reacts[r.msg_id] = String(r.react); });
+    const ctx = msgCtx_();
+    return { user: { user_id: u.user_id, name: u.name, avatar: u.avatar, role: u.role }, messages: list.map(m => ({ msg_id: m.msg_id, kind: m.kind, body: m.kind === 'user' ? String(m.body) : msgText_(m.body, u, ctx), at: m.at, ref: String(m.ref || ''), from_user: m.kind === 'user', by: users[m.by] ? teacherTitle_(users[m.by]) : '', link: String(m.link || ''), audio: String(m.audio || ''), react: reacts[m.msg_id] || '' })) };
   },
 
   // اقتراحاتي (للطفل والمعلمة): اقتراحاته وردود المنتهى عليها
@@ -4218,5 +4524,89 @@ Object.assign(ACTIONS, {
     const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
     return rows_('Suggestions').filter(x => x.from_user === me.user_id).slice(-30).reverse()
       .map(x => ({ id: x.id, text: x.text, at: x.at, reply: String(x.reply || ''), reply_at: x.reply_at || '', reply_by: users[x.reply_by] ? teacherTitle_(users[x.reply_by]) : '' }));
+  }
+});
+// رسالة يملكها المستخدم (أو المطوّر لأي رسالة)
+function ownMsg_(id, me) {
+  const m = rows_('Messages').find(x => x.msg_id === String(id || ''));
+  if (!m || (m.kind !== 'msg' && m.kind !== 'ann') || (me.role !== 'superadmin' && m.by !== me.user_id)) throw new Error('الرسالة غير موجودة');
+  return m;
+}
+function msgPushItem_(m, by, remind) {
+  const s = rows_('Users').find(x => x.user_id === by), who = s ? teacherTitle_(s) : 'المنتهى';
+  const title = (remind ? 'تذكير: ' : '') + (m.kind === 'ann' ? '📢 ' + pushText_(m.title) : 'رسالة من ' + who + ' 💌');
+  return { kind: 'msg', title, body: pushText_(m.body || (m.audio ? '🎙️ رسالة صوتية' : m.link ? 'افتح الإعلان' : '')), url: '/' };
+}
+// إشعارات الرسايل المجدولة: المشغّل بيصحى في ميعادها ويبعتها
+function pushWakeAt_(sec) {
+  const cur = Number(prop_('PUSH_NEXT') || 0); if (!cur || sec < cur) props_().setProperty('PUSH_NEXT', String(sec));
+  const mp = Number(prop_('MSG_PUSH_NEXT') || 0); if (!mp || sec < mp) props_().setProperty('MSG_PUSH_NEXT', String(sec));
+}
+function schedPush_(nowSec) {
+  const nx = Number(prop_('MSG_PUSH_NEXT') || 0);
+  if (!nx || nowSec < nx) return nx;
+  const users = rows_('Users').filter(u => !inactive_(u));
+  let next = 0;
+  rows_('Messages').forEach(m => {
+    if (m.pushed !== 'wait') return;
+    const t = Math.ceil(Number(m.starts_at) / 1000);
+    if (t > nowSec) { if (!next || t < next) next = t; return; }
+    update_('Messages', 'msg_id', m.msg_id, { pushed: 'done' });
+    const to = users.filter(u => msgFor_(m, u) && u.user_id !== m.by).map(u => u.user_id);
+    if (to.length) pushUsers_(to, msgPushItem_(m, m.by));
+  });
+  if (next) props_().setProperty('MSG_PUSH_NEXT', String(next)); else props_().deleteProperty('MSG_PUSH_NEXT');
+  return next;
+}
+
+/* ============ صلاة الأطفال للمعلمات + نجوم التحفيز ============
+ * المعلمة تشوف أطفال فصلها بس، والأدمن والمطوّر يختاروا الفصل. اللي اتعلّم بس بيظهر (مفيش «فاتته»).
+ * نجمة التحفيز للأدمن والمطوّر: مرة في اليوم لكل طفل، ومعاها رسالة تشجيع باسم اللي ادّاها. */
+const PRAYER_STARS = 2;
+const PRAYER_CHEER = {
+  m: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظ على صلاتك. الصلاة نور، وربنا بيحب اللي يحافظ عليها. كمّل يا بطل، ربنا يتقبّل منك. (+٢ نجمة تحفيز)',
+  f: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظة على صلاتك. الصلاة نور، وربنا بيحب اللي يحافظ عليها. كمّلي يا بطلة، ربنا يتقبّل منكِ. (+٢ نجمة تحفيز)'
+};
+Object.assign(POLICY, { kidsPrayers: { min: 'teacher' }, prayerStar: { min: 'admin', write: 1, audit: 1 } });
+Object.assign(ACTIONS, {
+  // جدول صلاة أطفال الفصل في مدى أيام (حتى ٣١ يوم): { kids: [{ user_id, name, avatar, gender, days: { 'yyyy-mm-dd': [...] }, starred }] }
+  kidsPrayers: (p, me) => {
+    const c = cls_(me, p);
+    if (!c) throw new Error('اختاري الفصل أولًا');
+    const from = dayNum_(p.from), to = dayNum_(p.to);
+    const utc = (n) => Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100);
+    if (to < from || (utc(to) - utc(from)) / 864e5 > 31) throw new Error('المدى كبير');
+    const kids = rows_('Users').filter(u => u.role === 'student' && !inactive_(u) && String(u.class_id) === String(c));
+    const ids = {}; kids.forEach(k => { ids[k.user_id] = { user_id: k.user_id, name: k.name, avatar: k.avatar, gender: genderOf_(k), days: {}, starred: false }; });
+    rows_('PrayerLog').forEach(r => {
+      const k = ids[r.user_id], d = Number(r.day);
+      if (!k || d < from || d > to) return;
+      const ps = String(r.prayers || '').split(',').filter(x => PRAYERS.indexOf(x) >= 0);
+      if (ps.length) { const s = String(d); k.days[s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8)] = ps; }
+    });
+    const today = ksaDay_(0);
+    rows_('StarLog').forEach(r => { if (r.kind === 'prayer' && ids[r.user_id] && String(r.ref) === String(today)) ids[r.user_id].starred = true; });
+    return { kids: kids.map(k => ids[k.user_id]).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')), today: String(today) };
+  },
+
+  // نجمة تحفيز على الصلاة لطفل أو أكتر (من نفس الفصل): مرة في اليوم لكل طفل، ورسالة تشجيع لكل واحد
+  prayerStar: (p, me) => {
+    const c = cls_(me, p);
+    const ids = (Array.isArray(p.user_ids) ? p.user_ids : []).map(String).slice(0, 200);
+    if (!ids.length) throw new Error('اختاري طفل واحد على الأقل');
+    rate_('pstar:' + me.user_id, 400, 86400);
+    const kids = rows_('Users').filter(u => ids.indexOf(u.user_id) >= 0 && u.role === 'student' && !inactive_(u) && String(u.class_id) === String(c));
+    if (!kids.length) throw new Error('الطفل غير موجود');
+    const day = ksaDay_(0), done = [];
+    withLock_(() => {
+      kids.forEach(k => {
+        if (!awardOnce_('ps:' + k.user_id + ':' + day, k.user_id, 'prayer', String(day), PRAYER_STARS, 'تحفيز على الصلاة', me.user_id)) return;
+        append_('Messages', { msg_id: id_('M'), kind: 'msg', audience: 'user', class_id: '', user_id: k.user_id, body: PRAYER_CHEER[genderOf_(k)], popup: true, by: me.user_id, at: now_(), ref: '' });
+        done.push(k.user_id);
+      });
+      if (done.length) bumpMsgVer_();
+    });
+    if (done.length) pushUsers_(done, { kind: 'msg', title: 'رسالة من ' + teacherTitle_(rows_('Users').find(x => x.user_id === me.user_id) || { name: 'المنتهى' }) + ' 💌', body: 'ما شاء الله! نجمة تحفيز على صلاتك 🌟', url: '/' });
+    return { starred: done.length, already: kids.length - done.length };
   }
 });
