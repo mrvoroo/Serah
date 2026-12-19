@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Megaphone, Pin } from "lucide-react";
 import { useApi, invalidate } from "@/hooks/use-api";
 import { markRead, useInbox, type Ann } from "@/components/messages/inbox";
+import { LoadFailed } from "@/components/messages/load-failed";
 import { CtaButton, LinkEmbed, PollBox, QuickReplies, RichText, VoiceNote } from "@/components/messages/rich";
 import { Icon3D } from "@/components/icon3d";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -107,7 +108,7 @@ export function AnnBoard() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3"><Icon3D name="bell" size={52} float /><div><h1 className="font-heading text-2xl font-extrabold">لوحة الإعلانات</h1><p className="text-sm text-muted-foreground">كل الإعلانات والفيديوهات والملفات في مكان واحد</p></div></div>
-      {b.loading && !b.data ? <Skeleton className="h-60 rounded-[24px]" /> : !list.length ? (
+      {b.loading && !b.data ? <Skeleton className="h-60 rounded-[24px]" /> : b.error && !b.data ? <LoadFailed text="مقدرناش نحمّل الإعلانات" busy={b.loading} onRetry={reload} /> : !list.length ? (
         <p className="rounded-[24px] border bg-card p-8 text-center text-muted-foreground">مفيش إعلانات دلوقتي 🌙</p>
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2" aria-label="الإعلانات">
