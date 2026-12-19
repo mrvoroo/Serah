@@ -7,6 +7,7 @@ import { Loader2, Mail, MessagesSquare, Send } from "lucide-react";
 import { api, session } from "@/lib/api";
 
 import { Button } from "@/components/ui/button";
+import { LoadFailed } from "@/components/messages/load-failed";
 import { LinkEmbed, QuickReplies, RichText, VoiceNote, type Poll } from "@/components/messages/rich";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,7 +22,7 @@ const fmt = (d: string) => { try { return new Date(d).toLocaleString("ar-EG", { 
 
 /* مخزن واحد للرسايل في الصفحة كلها (النافذة والزرار والشات بيقروا منه): بيتحدّث لوحده كل دقيقة،
  * وكل ١٥ ثانية وصفحة «رسائلي» مفتوحة، وفورًا لما المستخدم يرجع للتاب — فالرسالة الجديدة تظهر من غير ريفريش */
-let store: { data: Inbox | null; loading: boolean } = { data: null, loading: true };
+let store: { data: Inbox | null; loading: boolean; failed?: boolean } = { data: null, loading: true };
 const subs = new Set<() => void>();
 let timer = 0, fast = 0, inflight = false, ver = "";
 const emit = () => subs.forEach((f) => f());
@@ -33,9 +34,9 @@ export async function refreshInbox(force = false) {
     const d = await api<Inbox & { same?: boolean; ver?: string }>("inbox", !force && ver && store.data ? { since: ver } : {});
     if (d?.ver) ver = d.ver;
     if (!d?.same) store = { data: d && Array.isArray(d.messages) ? d : { unread: 0, messages: [] }, loading: false };
-    else store = { ...store, loading: false };
+    else store = { ...store, loading: false, failed: false };
   }
-  catch { store = { ...store, loading: false }; }
+  catch { store = { ...store, loading: false, failed: true }; }
   finally { inflight = false; emit(); }
 }
 const onVisible = () => { if (!document.hidden) refreshInbox(); };
@@ -51,7 +52,7 @@ function subscribe(f: () => void) {
 const snap = () => store, serverSnap = () => store;
 export function useInbox() {
   const st = useSyncExternalStore(subscribe, snap, serverSnap);
-  return { data: st.data ?? undefined, loading: st.loading, reload: () => refreshInbox(true) };
+  return { data: st.data ?? undefined, loading: st.loading, failed: !!st.failed, reload: () => refreshInbox(true) };
 }
 // صفحة «رسائلي» مفتوحة: تحديث أسرع
 function useFastInbox() {
@@ -111,8 +112,10 @@ export function InboxButton({ href, className }: { href: string; className?: str
 }
 
 export function InboxThread() {
-  const { data, loading } = useInbox();
+  const { data, loading, failed, reload } = useInbox();
   useFastInbox();
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => { setRetrying(true); try { await reload(); } finally { setRetrying(false); } };
   const end = useRef<HTMLDivElement>(null);
   const count = Array.isArray(data?.messages) ? data.messages.length : 0;
   useEffect(() => { if (count) end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [count]);
@@ -130,7 +133,7 @@ export function InboxThread() {
     <div className="flex flex-col gap-4">
       <h1 className="flex items-center gap-2 font-heading text-2xl font-extrabold"><Mail className="size-7 text-primary" /> رسائلي</h1>
       <p className="text-sm leading-7 text-muted-foreground">رسائل المنتهى ليك وردود اقتراحاتك، وتقدر ترد أو تبعت رسالة من تحت.</p>
-      {loading && !data ? <Skeleton className="h-40 rounded-[24px]" /> : !Array.isArray(data?.messages) || !data.messages.length ? (
+      {loading && !data ? <Skeleton className="h-40 rounded-[24px]" /> : failed && !data ? <LoadFailed text="مقدرناش نحمّل الرسايل" busy={retrying} onRetry={retry} /> : !Array.isArray(data?.messages) || !data.messages.length ? (
         <p className="rounded-[24px] border bg-card p-6 text-center text-muted-foreground">لسه مفيش رسائل.</p>
       ) : (
         <ul className="flex flex-col gap-3" aria-label="رسائلي">
