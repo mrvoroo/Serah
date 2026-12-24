@@ -63,7 +63,7 @@ function boot() {
       getFolderById: () => ({ createFile: (blob) => { const id = 'rec' + (++fileN); files[id] = { bytes: blob._b, mime: blob._t }; return { getId: () => id }; } }), Access: {}, Permission: {} },
     Logger: { log() {} }, console: { error() {}, log() {} }
   };
-  const g = new Function(...Object.keys(env), code + '\nreturn { handle_, append_, rows_, hashPin_, ensureSheet_, normName_, SCHEMA };')(...Object.values(env));
+  const g = new Function(...Object.keys(env), code + '\nreturn { handle_, append_, rows_, hashPin_, ensureSheet_, normName_, SCHEMA, staffNotify_ };')(...Object.values(env));
   return { g, props, files };
 }
 
@@ -149,6 +149,17 @@ dev('learnSaveVideo', { title: 'فيديو تجريبي: الدخول لأول �
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للكل ٢', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, section_ids: ls });
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للمعلمات بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['teacher'], section_ids: [ls[0]] });
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للأدمن بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['admin'], section_ids: [ls[1]] });
+
+// ===== القصص + جرس الكادر =====
+const hilal = dev('storySaveSeries', { title: 'حكايات قبل الهلال', hint: 'حلقة كل خميس لحد رمضان 🌙' }).series_id;
+dev('storySaveSeries', { title: 'أفلام الأنبياء', hint: 'قصص الأنبياء عليهم السلام' });
+dev('storySaveEpisode', { series_id: hilal, title: 'الجيش اللي وقّفته طيور', description: 'حلقة تجريبية (فيديو للتجربة بس).', url: 'https://youtu.be/aqz-KE-bpKQ', audience: EVERY, ann: { on: false } });
+const thu = (() => { const d = new Date(); d.setUTCHours(17, 0, 0, 0); while (d.getUTCDay() !== 4 || d.getTime() < Date.now() + 3600e3) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })(); // الخميس ٧ مساءً بتوقيت مصر
+dev('storySaveEpisode', { series_id: hilal, title: 'لفّ الدنيا يدوّر على الحق', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, publish_at: thu, ann: { on: true, audience: ['all'] } });
+const urow = (id) => g.rows_('Users').find(u => u.user_id === id);
+g.staffNotify_(urow('KID1'), 'rec', 'رفع تلاوة سورة الفاتحة', '/teacher/recitations/', '');
+g.staffNotify_(urow('KID2'), 'sug', 'بعتت اقتراح: عايزين قصة سيدنا يونس', '/teacher/suggestions/', '');
+g.staffNotify_(urow('KID3'), 'rec', 'سمّع حديث «الكلمة الطيبة صدقة»', '/teacher/recitations/', '');
 
 const md = `# حسابات تجريبية (localhost فقط)
 
