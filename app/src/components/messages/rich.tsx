@@ -165,6 +165,7 @@ export const CTA: Record<string, { label: string; kid: string; staff?: string; p
   duas: { label: "الأدعية 🤲", kid: "/kid/duas/" },
   hadith: { label: "الأحاديث 📜", kid: "/kid/hadith/" },
   lectures: { label: "المحاضرات 🎧", kid: "/kid/lectures/" },
+  stories: { label: "اتفرج على الحلقة 🎬", kid: "/kid/stories/", staff: "/teacher/stories/", parent: "/parent/stories/" },
 };
 export function ctaHref(key: string): string {
   const c = CTA[key]; if (!c) return "";

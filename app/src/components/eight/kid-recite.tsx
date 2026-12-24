@@ -18,11 +18,10 @@ const MAX_SEC = 120;
 const MIMES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
 const pickMime = () => (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported ? MIMES.find((m) => MediaRecorder.isTypeSupported(m)) : undefined) ?? "";
 const toBase64 = (b: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] ?? ""); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export function KidRecite() {
-  const mine = useApi<Recitation[]>("myRecitations");
-  const [surah, setSurah] = useState(112);
+// التسجيل نفسه (للتلاوة وتسميع الحديث): ميكروفون، عدّاد لحد دقيقتين، ومعاينة قبل الإرسال
+export function useRecorder() {
   const [rec, setRec] = useState<{ blob: Blob; url: string; sec: number; mime: string } | null>(null);
   const [state, setState] = useState<"idle" | "recording" | "sending">("idle");
   const [sec, setSec] = useState(0);
@@ -59,15 +58,26 @@ export function KidRecite() {
   };
   const stop = () => { if (mr.current?.state === "recording") mr.current.stop(); };
 
-  const send = async () => {
-    if (!rec) return;
-    if (rec.blob.size > 2.5 * 1024 * 1024) { toast.error(g("التسجيل كبير — سجّل تاني أقصر شوية", "التسجيل كبير — سجّلي تاني أقصر شوية")); return; }
+  // يبعت التسجيل لـ submitRecitation مع بيانات السورة أو الحديث
+  const send = async (extra: Record<string, unknown>) => {
+    if (!rec) return null;
+    if (rec.blob.size > 2.5 * 1024 * 1024) { toast.error(g("التسجيل كبير — سجّل تاني أقصر شوية", "التسجيل كبير — سجّلي تاني أقصر شوية")); return null; }
     setState("sending");
     try {
-      const r = await api<Recitation>("submitRecitation", { surah, mime: rec.mime, data: await toBase64(rec.blob), duration: rec.sec });
-      toast.success(`${g("أرسلت", "أرسلتِ")} تلاوة سورة ${r.surah_name} للمعلمة 🎙️`);
-      setRec(null); invalidate("myRecitations"); await mine.reload();
-    } catch (e) { toast.error((e as Error).message); } finally { setState("idle"); }
+      const r = await api<Recitation>("submitRecitation", { ...extra, mime: rec.mime, data: await toBase64(rec.blob), duration: rec.sec });
+      setRec(null); invalidate("myRecitations"); return r;
+    } catch (e) { toast.error((e as Error).message); return null; } finally { setState("idle"); }
+  };
+  return { rec, state, sec, start, stop, send, MAX_SEC };
+}
+
+export function KidRecite() {
+  const mine = useApi<Recitation[]>("myRecitations");
+  const [surah, setSurah] = useState(112);
+  const { rec, state, sec, start, stop, send: sendRec } = useRecorder();
+  const send = async () => {
+    const r = await sendRec({ surah });
+    if (r) { toast.success(`${g("أرسلت", "أرسلتِ")} تلاوة سورة ${r.surah_name} للمعلمة 🎙️`); await mine.reload(); }
   };
   const remove = async (id: string) => {
     if (!window.confirm(g("تحذف التسجيل ده؟", "تحذفي التسجيل ده؟"))) return;
@@ -118,7 +128,7 @@ export function KidRecite() {
           {list.map((r) => (
             <li key={r.rec_id} data-testid="my-rec" className="flex flex-col gap-2 rounded-[24px] border bg-card p-4 shadow-soft">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-heading text-lg font-extrabold">سورة {r.surah_name}</p>
+                <p className="font-heading text-lg font-extrabold">{r.label || `سورة ${r.surah_name}`}</p>
                 <span className={cn("rounded-full px-3 py-1 text-xs font-bold", r.status === "reviewed" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-secondary text-muted-foreground")}>
                   {r.status === "reviewed" ? "سمعتها المعلمة ✓" : "تنتظر المعلمة"}
                 </span>
@@ -137,5 +147,47 @@ export function KidRecite() {
         </ul>
       )}
     </section>
+  );
+}
+
+// تسميع حديث: زرار في كارت الحديث يفتح التسجيل، والطفل يشوف حالة آخر تسميع ليه
+export function HadithRecorder({ id, title, mine, onSent }: { id: string; title: string; mine: Recitation[]; onSent: () => void }) {
+  const [open, setOpen] = useState(false);
+  const { rec, state, sec, start, stop, send, MAX_SEC: max } = useRecorder();
+  const last = mine.find((r) => r.kind === "hadith" && r.ref === id);
+  const go = async () => {
+    const r = await send({ kind: "hadith", ref: id, title });
+    if (r) { toast.success(`${g("أرسلت", "أرسلتِ")} تسميع الحديث للمعلمة 🎙️`); setOpen(false); onSent(); }
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2" data-testid="hadith-rec">
+      {last && (
+        <p className={cn("rounded-2xl p-3 text-sm leading-7", last.status === "reviewed" ? "bg-emerald-500/10" : "bg-secondary")}>
+          🎙️ {last.status === "reviewed" ? <>المعلمة سمعت تسميعك {"⭐".repeat(last.rating)}{last.note && <> — {last.note}</>}</> : "تسميعك ينتظر المعلمة"}
+        </p>
+      )}
+      {!open ? (
+        <Button variant="gold" size="lg2" className="self-start" onClick={() => setOpen(true)}><Mic /> {g("سمّع الحديث للمعلمة", "سمّعي الحديث للمعلمة")}</Button>
+      ) : state === "recording" ? (
+        <div className="flex items-center gap-3">
+          <span role="status" className="flex items-center gap-2 font-heading text-lg font-extrabold text-destructive"><span className="size-3 animate-pulse rounded-full bg-destructive" /> {mmss(sec)} / {mmss(max)}</span>
+          <Button variant="destructive" size="lg2" onClick={stop}><Square /> إيقاف</Button>
+        </div>
+      ) : rec ? (
+        <div className="flex flex-col gap-2">
+          <audio controls onLoadedMetadata={(e) => void readyElement(e.currentTarget)} src={rec.url} className="w-full" />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="hero" size="lg2" disabled={state === "sending"} onClick={() => void go()}>{state === "sending" ? <Loader2 className="animate-spin" /> : <Send />} {g("ابعت للمعلمة", "ابعتي للمعلمة")}</Button>
+            <Button variant="secondary" size="lg2" disabled={state === "sending"} onClick={() => void start()}><Mic /> {g("سجّل تاني", "سجّلي تاني")}</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="gold" size="lg2" onClick={() => void start()}><Mic /> {g("ابدأ التسجيل", "ابدئي التسجيل")}</Button>
+          <Button variant="ghost" size="lg2" onClick={() => setOpen(false)}>إلغاء</Button>
+          <span className="text-xs text-muted-foreground">دقيقتين على الأكثر، و{g("هتاخد", "هتاخدي")} نجمتين لما المعلمة تسمعه ⭐</span>
+        </div>
+      )}
+    </div>
   );
 }

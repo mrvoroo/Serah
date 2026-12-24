@@ -23,7 +23,7 @@ export function Thumb({ v, className }: { v: Pick<LearnVideo, "kind" | "ref" | "
 // يوتيوب: بيختار الجودة لوحده حسب النت وحجم المشغّل.
 // درايف: الملف الأصلي بجودته الكاملة في مشغّل المتصفح، ولو ما اشتغلش (صيغة أو مفتاح) نرجع لمشغّل درايف لوحدنا.
 // ركّبه بـ key={video_id} حتى يبدأ من الأول مع كل فيديو
-export function LearnPlayer({ v, className }: { v: Pick<LearnVideo, "kind" | "ref" | "rkey" | "title">; className?: string }) {
+export function LearnPlayer({ v, className, onPlay }: { v: Pick<LearnVideo, "kind" | "ref" | "rkey" | "title">; className?: string; onPlay?: () => void }) {
   const key = useSyncExternalStore(subscribe, mediaKey, () => "");
   const [go, setGo] = useState(false);
   const [frame, setFrame] = useState(false);
@@ -34,7 +34,7 @@ export function LearnPlayer({ v, className }: { v: Pick<LearnVideo, "kind" | "re
     <div className="flex flex-col gap-2">
       <div className={cn("relative aspect-video w-full overflow-hidden rounded-[24px] border bg-black shadow-soft", className)}>
         {!go ? (
-          <button type="button" onClick={() => setGo(true)} aria-label={`تشغيل ${v.title}`} className="group absolute inset-0">
+          <button type="button" onClick={() => { setGo(true); onPlay?.(); }} aria-label={`تشغيل ${v.title}`} className="group absolute inset-0">
             <Thumb v={v} />
             <span className="absolute inset-0 grid place-items-center bg-black/25 transition group-hover:bg-black/10">
               <span className="grid size-20 place-items-center rounded-full bg-gold text-[#3A2400] btn-3d transition-transform group-hover:scale-110"><Play className="size-9 fill-current" /></span>
