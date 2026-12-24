@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { readyElement } from "@/lib/audio-load";
 import { toast } from "sonner";
 import { Loader2, Mic, Send, Square, Trash2 } from "lucide-react";
 import { Icon3D } from "@/components/icon3d";
@@ -97,7 +98,7 @@ export function KidRecite() {
           </div>
         ) : rec ? (
           <div className="flex flex-col gap-3">
-            <audio controls src={rec.url} className="w-full" data-testid="preview" />
+            <audio controls onLoadedMetadata={(e) => void readyElement(e.currentTarget)} src={rec.url} className="w-full" data-testid="preview" />
             <div className="flex flex-wrap gap-2">
               <Button variant="hero" size="lg2" disabled={state === "sending"} onClick={() => void send()}>{state === "sending" ? <Loader2 className="animate-spin" /> : <Send />} {g("ابعت للمعلمة", "ابعتي للمعلمة")}</Button>
               <Button variant="secondary" size="lg2" disabled={state === "sending"} onClick={() => void start()}><Mic /> {g("سجّل تاني", "سجّلي تاني")}</Button>

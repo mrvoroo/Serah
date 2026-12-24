@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { readyElement } from "@/lib/audio-load";
 import { toast } from "sonner";
 import { Mic, Square, Trash2 } from "lucide-react";
 import { loadPlace, timesFor, addDays, PRAYER_IDS, PRAYER_NAMES, fmtTime } from "@/lib/prayer";
@@ -84,7 +85,7 @@ export function VoiceRecorder({ onChange }: { onChange: (v: Voice | null) => voi
       {state === "rec" && <button type="button" onClick={stop} className="flex h-11 items-center gap-2 rounded-2xl bg-red-500 px-4 font-bold text-white"><Square className="size-4" /> وقّف التسجيل ({mmss})</button>}
       {state === "done" && (
         <>
-          <audio controls src={url} className="h-11 max-w-full flex-1" aria-label="الرسالة الصوتية" />
+          <audio controls onLoadedMetadata={(e) => void readyElement(e.currentTarget)} src={url} className="h-11 max-w-full flex-1" aria-label="الرسالة الصوتية" />
           <button type="button" onClick={clear} aria-label="امسح الرسالة الصوتية" className="grid size-11 place-items-center rounded-2xl bg-secondary text-destructive"><Trash2 className="size-5" /></button>
         </>
       )}

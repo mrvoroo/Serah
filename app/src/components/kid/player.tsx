@@ -6,6 +6,7 @@ import confetti from "canvas-confetti";
 import { ArrowRight, Loader2, Pause, Play, RotateCcw, RotateCw } from "lucide-react";
 import { api, driveImage, fmtDate, type Lecture, type Me } from "@/lib/api";
 import { useAudioSource } from "@/hooks/use-media-key";
+import { readyElement } from "@/lib/audio-load";
 import { invalidate, useApi } from "@/hooks/use-api";
 import { useMotionAllowed } from "@/lib/tier";
 import { KidBuddy } from "@/components/kid-buddy";
@@ -22,7 +23,7 @@ export function Player({ id }: { id: string }) {
   const { data, loading } = useApi<Lecture[]>("lectures");
   const me = useApi<Me>("me");
   const lecture = useMemo(() => data?.find((l) => l.lecture_id === id), [data, id]);
-  // رابط درايف أولًا، ولو فشل يُجهَّز التسجيل من الخلفية
+  // التسجيل بيتحمّل كامل ويتأكد منه أول ما الطفل يدوس تشغيل، وبعدها بس يبدأ (مش وهو بيحمّل)
   const source = useAudioSource(lecture?.audio_file_id ?? "");
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -37,15 +38,19 @@ export function Player({ id }: { id: string }) {
   const already = me.data?.attended.includes(id) ?? false;
 
   const images = lecture?.images ?? [];
-  const total = dur || Number(lecture?.duration_sec) || 0;
+  const total = (isFinite(dur) && dur) || source.duration || Number(lecture?.duration_sec) || 0;
   const imgIndex = images.length ? Math.min(images.length - 1, Math.floor((t / Math.max(total, 1)) * images.length)) : -1;
 
-  // حفظ مكان الاستماع
+  // حفظ مكان الاستماع، والتشغيل أول ما التحميل يخلص (لو الطفل داس تشغيل)
   const posKey = `serah_pos_${id}`;
+  const asked = useRef(false);
   useEffect(() => {
-    const a = audio.current; if (!a || !lecture) return;
-    try { const p = Number(localStorage.getItem(posKey)); if (p > 5) a.currentTime = p; } catch { /* */ }
-  }, [lecture, posKey]);
+    const a = audio.current; if (!a || source.phase !== "ready") return;
+    void readyElement(a).then(() => {
+      try { const p = Number(localStorage.getItem(posKey)); if (p > 5 && (!isFinite(a.duration) || p < a.duration - 5)) a.currentTime = p; } catch { /* */ }
+      if (asked.current) { asked.current = false; a.play().catch(() => { /* آيفون: محتاج لمسة تانية */ }); }
+    });
+  }, [source.phase, source.url, posKey]);
 
   const celebrate = async () => {
     if (marked.current) return;
@@ -70,7 +75,10 @@ export function Player({ id }: { id: string }) {
     if (a.duration && a.currentTime / a.duration > 0.9) celebrate();
   };
 
-  const toggle = () => { const a = audio.current; if (!a) return; if (a.paused) a.play().catch(() => setFailed(true)); else a.pause(); };
+  const toggle = () => {
+    if (source.phase !== "ready") { if (source.phase !== "loading") { asked.current = true; setFailed(false); void source.load(); } return; }
+    const a = audio.current; if (!a) return; if (a.paused) a.play().catch(() => setFailed(true)); else a.pause();
+  };
   const skip = (s: number) => { const a = audio.current; if (a) a.currentTime = Math.max(0, Math.min(a.duration || 1e9, a.currentTime + s)); };
   const cycleSpeed = () => { const n = (speed + 1) % SPEEDS.length; setSpeed(n); if (audio.current) audio.current.playbackRate = SPEEDS[n]; };
 
@@ -108,10 +116,10 @@ export function Player({ id }: { id: string }) {
         <h1 className="text-center font-heading text-2xl font-extrabold leading-snug">{lecture.title}</h1>
         <p className="text-center text-sm text-muted-foreground">{fmtDate(lecture.date)}</p>
 
-        <audio ref={audio} src={source.src} preload="metadata"
+        <audio ref={audio} src={source.url} preload="auto"
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={onTime}
           onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} onWaiting={() => setBuffering(true)} onPlaying={() => setBuffering(false)}
-          onEnded={celebrate} onError={(e) => source.onError(e)} />
+          onEnded={celebrate} onError={() => setFailed(true)} />
 
         <div className="mt-4" dir="ltr">
           <input type="range" min={0} max={total || 1} step={1} value={Math.min(t, total || 1)} aria-label="موضع الاستماع"
@@ -124,15 +132,16 @@ export function Player({ id }: { id: string }) {
           <button type="button" onClick={() => skip(-15)} aria-label="رجوع ١٥ ثانية" className="grid size-14 place-items-center rounded-full bg-secondary"><RotateCcw className="size-6" /></button>
           <motion.button type="button" onClick={toggle} whileTap={{ scale: 0.9 }} aria-label={playing ? "إيقاف" : "تشغيل"}
             className="grid size-20 place-items-center rounded-full bg-gold text-[#3A2400] btn-3d">
-            {buffering ? <Loader2 className="size-8 animate-spin" /> : playing ? <Pause className="size-9 fill-current" /> : <Play className="size-9 translate-x-0.5 fill-current" />}
+            {source.phase === "loading" || buffering ? <Loader2 className="size-8 animate-spin" /> : playing ? <Pause className="size-9 fill-current" /> : <Play className="size-9 translate-x-0.5 fill-current" />}
           </motion.button>
           <button type="button" onClick={() => skip(15)} aria-label="تقديم ١٥ ثانية" className="grid size-14 place-items-center rounded-full bg-secondary"><RotateCw className="size-6" /></button>
         </div>
         <div className="mt-3 flex justify-center">
           <button type="button" onClick={cycleSpeed} className="rounded-full bg-secondary px-4 py-1.5 text-sm font-bold">السرعة ×{SPEEDS[speed]}</button>
         </div>
-        {source.loading && <p role="status" className="mt-3 text-center text-sm font-bold text-muted-foreground">جاري تجهيز التسجيل… {source.pct.toLocaleString("ar-EG")}٪</p>}
-        {(failed || source.error) && !source.loading && <p role="alert" className="mt-3 text-center text-sm font-bold text-destructive">{g("تعذّر تشغيل الصوت، تأكد من الإنترنت وحاول تاني", "تعذّر تشغيل الصوت، تأكدي من الإنترنت وحاولي تاني")}</p>}
+        {source.phase === "loading" && <p role="status" data-testid="audio-loading" className="mt-3 text-center text-sm font-bold text-muted-foreground">جاري تحميل المحاضرة… {source.pct.toLocaleString("ar-EG")}٪ · هتشتغل أول ما تخلص</p>}
+        {source.phase === "error" && <p role="alert" className="mt-3 text-center text-sm font-bold text-destructive">{source.error}، {g("دوس تشغيل وجرّب تاني", "دوسي تشغيل وجرّبي تاني")}</p>}
+        {failed && source.phase === "ready" && <p role="alert" className="mt-3 text-center text-sm font-bold text-destructive">{g("تعذّر تشغيل الصوت، تأكد من الإنترنت وحاول تاني", "تعذّر تشغيل الصوت، تأكدي من الإنترنت وحاولي تاني")}</p>}
       </div>
 
       <AnimatePresence>
