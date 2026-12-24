@@ -185,7 +185,7 @@ export function HadithRecorder({ id, title, mine, onSent }: { id: string; title:
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="gold" size="lg2" onClick={() => void start()}><Mic /> {g("ابدأ التسجيل", "ابدئي التسجيل")}</Button>
           <Button variant="ghost" size="lg2" onClick={() => setOpen(false)}>إلغاء</Button>
-          <span className="text-xs text-muted-foreground">دقيقتين على الأكثر، و{g("هتاخد", "هتاخدي")} نجمتين لما المعلمة تسمعه ⭐</span>
+          <span className="text-xs text-muted-foreground">دقيقتين على الأكثر، و{g("هتاخد", "هتاخدي")} نجمتين تشجيع لما المعلمة تسمعه ⭐، والأجر الأكبر عند ربنا 🤍</span>
         </div>
       )}
     </div>

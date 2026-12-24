@@ -3552,6 +3552,8 @@ const JUZ_TITLE = 'جزء عمّ';
 function juzKey_(kid_id) { return 'su:' + kid_id + ':' + normName_(JUZ_TITLE); }
 
 /* ----- تسجيل التلاوة ----- */
+// عناوين الأحاديث (من app/src/content/hadith-kids.json): العنوان اللي بيظهر للمعلمات والإشعار من هنا، مش من الطفل
+const HADITH_TITLES = {"niyyah":"إنما الأعمال بالنيات","kalima":"الكلمة الطيبة صدقة","tabassum":"تبسّمك في وجه أخيك صدقة","yuhibbu":"يحب لأخيه ما يحب لنفسه","khayr":"فليقل خيرًا أو ليصمت","ghadab":"لا تغضب","tahur":"الطهور شطر الإيمان","muslim":"المسلم من سلم المسلمون من لسانه ويده","rahma":"من لا يَرحم لا يُرحم","quran":"خيركم من تعلّم القرآن وعلّمه","nasiha":"الدين النصيحة","yassiru":"يسّروا ولا تعسّروا","jamil":"إن الله جميل يحب الجمال","dalla":"من دلّ على خير","ittaqi":"اتق الله حيثما كنت"};
 const REC_MAX_BYTES = 2.5 * 1024 * 1024, REC_MAX_SEC = 120, REC_PENDING = 3, REC_DAY = 6, RECITE_STARS = 2;
 const REC_MIME = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
 
@@ -3594,7 +3596,7 @@ Object.assign(ACTIONS, {
     if (isH) {
       ref = String(p.ref || '').slice(0, 40);
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || !releasedOf_('HadithRelease', me.class_id).some(r => String(r.zikr_id) === ref)) throw new Error('الحديث غير متاح');
-      title = String(p.title || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      title = Object.prototype.hasOwnProperty.call(HADITH_TITLES, ref) ? HADITH_TITLES[ref] : String(p.title || '').replace(/[^\u0600-\u06FF\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (title.length < 2) throw new Error('الحديث غير متاح');
     } else s = surahOf_(p.surah);
     const mime = String(p.mime || '').toLowerCase().split(';')[0].trim();
@@ -4352,7 +4354,7 @@ Object.assign(ACTIONS, {
     }
     const cta = kind === 'ann' && ANN_CTA.indexOf(String(p.cta || '')) >= 0 ? String(p.cta) : '';
     const skip = kind === 'ann' ? (ANN_SKIP.indexOf(Number(p.skip)) >= 0 ? Number(p.skip) : 5) : 0;
-    rate_('msg:' + me.user_id, 30, 3600);
+    if (!STORY_ANN_INTERNAL) rate_('msg:' + me.user_id, 30, 3600);
     const hasVoice = !!(p.voice && p.voice.data);
     if (!body && !hasVoice && !(kind === 'ann' && (link || poll))) throw new Error(kind === 'ann' ? 'اكتب نص الإعلان أو حط لينك' : 'اكتب الرسالة أو سجّل رسالة صوتية');
     const audio = hasVoice ? saveVoice_(p.voice, me) : '';
@@ -4622,7 +4624,7 @@ function schedPush_(nowSec) {
 const PRAYER_STARS = 2;
 const PRAYER_CHEER = {
   m: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظ على صلاتك. الصلاة نور، وأحب الأعمال لربنا الصلاة في وقتها. كمّل يا بطل، ربنا يتقبّل منك. ودي نجمتين هدية صغيرة مننا 🎁، والأجر الكبير عند ربنا.',
-  f: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظة على صلاتك. الصلاة نور، وأحب الأعمال لربنا الصلاة في وقتها. كمّلي يا بطلة، ربنا يتقبّل منكِ. ودي نجمتين هدية صغيرة مننا 🎁، والأجر الكبير عند ربنا.'
+  f: 'ما شاء الله يا {الاسم}! 🌟 فرحت إنك محافظة على صلاتك. الصلاة نور، وأحب الأعمال لربنا الصلاة في وقتها. كمّلي يا قمورة، ربنا يتقبّل منكِ. ودي نجمتين هدية صغيرة مننا 🎁، والأجر الكبير عند ربنا.'
 };
 Object.assign(POLICY, { kidsPrayers: { min: 'teacher' }, prayerStar: { min: 'admin', write: 1, audit: 1 } });
 Object.assign(ACTIONS, {
@@ -4945,6 +4947,19 @@ const SN_KINDS = ['rec', 'sug'], SN_PUSH_GAP = 180;
 Object.assign(POLICY, { staffNotices: { min: 'teacher' }, staffNoticeRead: { min: 'teacher', write: 1 } });
 function snVer_(uid) { const c = CacheService.getScriptCache(); let v = c.get('snv:' + uid); if (!v) { v = String(Date.now()); c.put('snv:' + uid, v, 21600); } return v; }
 function snBump_(uid) { CacheService.getScriptCache().put('snv:' + uid, String(Date.now()) + Math.floor(Math.random() * 1000), 21600); }
+// مرة في اليوم: نشيل إشعارات الجرس اللي عدّى عليها ٦٠ يوم (الصفوف بالترتيب، فالقديم فوق)
+function snPrune_() {
+  try {
+    const c = CacheService.getScriptCache(); if (c.get('snprune')) return; c.put('snprune', '1', 86400);
+    withLock_(() => {
+      const sh = ss_().getSheetByName('StaffNotices'); if (!sh) return;
+      const v = sh.getDataRange().getValues(), ai = v[0].indexOf('at'), lim = Date.now() - 60 * 864e5;
+      let k = 0; while (k + 1 < v.length && sinceMs_(v[k + 1][ai]) && sinceMs_(v[k + 1][ai]) < lim) k++;
+      if (!k) return;
+      if (sh.deleteRows) sh.deleteRows(2, k); else for (let i = 0; i < k; i++) sh.deleteRow(2);
+    });
+  } catch (e) { console.error(e); }
+}
 function staffRecipients_(actor) {
   const users = rows_('Users').filter(u => !inactive_(u)), out = {};
   users.forEach(u => {
@@ -4968,6 +4983,7 @@ function staffNotify_(actor, kind, text, url, ref) {
     const at = now_(), t = String(text).replace(/\s+/g, ' ').trim().slice(0, 120);
     withLock_(() => to.forEach(uid => append_('StaffNotices', { sn_id: id_('SN'), user_id: uid, kind, actor_id: actor.user_id, class_id: String(actor.class_id || ''), text: t, url, ref: String(ref || ''), at, read: false })));
     to.forEach(snBump_);
+    snPrune_();
     const who = actor.role === 'student' ? String(actor.name || '') : teacherTitle_(actor);
     const c = CacheService.getScriptCache(), now = [];
     to.forEach(uid => {
@@ -5000,7 +5016,11 @@ Object.assign(ACTIONS, {
   staffNoticeRead: (p, me) => {
     const all = p.all === true, id = String(p.sn_id || '');
     let n = 0;
-    withLock_(() => rows_('StaffNotices').forEach(x => { if (x.user_id === me.user_id && !truthy_(x.read) && (all || x.sn_id === id)) { update_('StaffNotices', 'sn_id', x.sn_id, { read: true }); n++; } }));
+    withLock_(() => {
+      const sh = ss_().getSheetByName('StaffNotices') || ensureSheet_('StaffNotices'), v = sh.getDataRange().getValues(), h = v[0] || [];
+      const ui = h.indexOf('user_id'), ri = h.indexOf('read'), ii = h.indexOf('sn_id');
+      for (let i = 1; i < v.length; i++) if (String(v[i][ui]) === me.user_id && !truthy_(v[i][ri]) && (all || String(v[i][ii]) === id)) { sh.getRange(i + 1, ri + 1, 1, 1).setValues([[true]]); n++; if (!all) break; }
+    });
     if (n) snBump_(me.user_id);
     return { read: n };
   }
@@ -5009,6 +5029,7 @@ Object.assign(ACTIONS, {
 /* ============ القصص: مسلسلات وحلقات (يوتيوب/درايف) لكل المستخدمين ============
  * المطوّر بس بيضيف ويرتّب ويخفي ويحدد مين يشوف كل حلقة وميعاد نزولها. الحلقة اللي ميعادها لسه بتظهر «قريبًا» بعدّ تنازلي من غير لينك.
  * مع النزول بيطلع إعلان أوتوماتيك (مجدول على نفس الميعاد) للناس اللي اختارهم. وكل واحد بيتعلّم عنده «شفتها ✓»، والمطوّر يشوف العدد. */
+let STORY_ANN_INTERNAL = false; // إعلانات القصص الأوتوماتيك ما بتتحسبش على حد الرسايل (الحلقة نفسها محدودة)
 const STORY_AUD = ['student', 'parent', 'teacher', 'admin'], STORY_ANN_AUD = ['all', 'student', 'parent', 'teacher', 'class'];
 Object.assign(POLICY, {
   stories: { min: 'student', parent: 1 }, storyWatched: { min: 'student', parent: 1, write: 1 },
@@ -5021,7 +5042,9 @@ function storyCover_(v) { const s = String(v || '').trim(); if (!s) return ''; c
 function storySees_(e, me, now) { return truthy_(e.visible) && (me.role === 'superadmin' || learnIds_(e.audience).indexOf(me.role) >= 0); }
 function storyLive_(e, now) { const t = Number(e.publish_at) || 0; return !t || t <= now; }
 function storyEpOut_(e, now, full) {
-  const live = storyLive_(e, now), o = { ep_id: e.ep_id, series_id: e.series_id, title: String(e.title), description: live || full ? String(e.description || '') : '', cover: String(e.cover || ''),
+  const live = storyLive_(e, now), cv = String(e.cover || '');
+  // الحلقة المقفولة: من غير غلاف يوتيوب (فيه رقم الفيديو) ولا غلاف هو نفسه الفيديو
+  const o = { ep_id: e.ep_id, series_id: e.series_id, title: String(e.title), description: live || full ? String(e.description || '') : '', cover: live || full || (/^drive:/.test(cv) && cv !== 'drive:' + e.ref) ? cv : '',
     publish_at: Number(e.publish_at) || 0, live };
   if (live || full) { o.kind = e.kind; o.ref = String(e.ref); o.rkey = String(e.rkey || ''); }
   return o;
@@ -5046,13 +5069,17 @@ function storyAnnClear_(e) {
 function storyAnnMake_(e, me) {
   let a = null; try { a = JSON.parse(String(e.ann || '')); } catch (x) { /* مفيش إعلان */ }
   if (!a || !a.on || !truthy_(e.visible)) return '';
+  const ser = storySeries_().find(s => s.series_id === e.series_id);
+  if (!ser || !truthy_(ser.visible)) return '';
   const t = Number(e.publish_at) || 0, starts = t > Date.now() + 61e3 ? t : 0, ids = [];
   const targets = a.audience.indexOf('all') >= 0 ? [{ audience: 'all' }] : a.audience.filter(x => x !== 'class').map(x => ({ audience: x })).concat((a.classes || []).map(c => ({ audience: 'class', class_id: c })));
-  targets.forEach(tg => {
+  const ids2 = ids;
+  STORY_ANN_INTERNAL = true;
+  try { targets.forEach(tg => {
     const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.title || ('حلقة جديدة: ' + e.title)).slice(0, 80), body: String(a.body || e.description || 'حلقة جديدة نزلت في قسم القصص، يلا نتفرج 🎬').slice(0, 1500), audience: tg.audience, class_id: tg.class_id || '',
       starts_at: starts, popup: true, push: true, cta: 'stories', skip: 5 }, me);
-    ids.push(r.msg_id);
-  });
+    ids2.push(r.msg_id);
+  }); } catch (x) { ids2.forEach(id => remove_('Messages', 'msg_id', id)); bumpMsgVer_(); throw x; } finally { STORY_ANN_INTERNAL = false; }
   return ids.join(',');
 }
 function storyAnnClean_(p) {
@@ -5062,6 +5089,7 @@ function storyAnnClean_(p) {
   const known = rows_('Classes').map(c => String(c.class_id)), classes = (Array.isArray(a.classes) ? a.classes : []).map(String).filter((c, i, l) => known.indexOf(c) >= 0 && l.indexOf(c) === i).slice(0, 50);
   if (aud.indexOf('class') >= 0 && !classes.length) throw new Error('اختار الفصول اللي يوصلها الإعلان');
   if (!aud.length) throw new Error('اختار الإعلان يوصل لمين');
+  if (aud.filter(x => x !== 'class').length + (aud.indexOf('class') >= 0 ? classes.length : 0) > 10) throw new Error('الإعلان لحد ١٠ جماهير/فصول، أو اختار «كل المنصة»');
   return JSON.stringify({ on: true, audience: aud, classes: aud.indexOf('class') >= 0 ? classes : [], title: String(a.title || '').trim().replace(/\s+/g, ' ').slice(0, 80), body: String(a.body || '').trim().slice(0, 1500) });
 }
 Object.assign(ACTIONS, {
@@ -5072,7 +5100,8 @@ Object.assign(ACTIONS, {
     if (me.imp) return { watched: true };
     const id = String(p.ep_id || ''), now = Date.now();
     const e = rows_('StoryEpisodes').find(x => x.ep_id === id);
-    if (!e || !storySees_(e, me, now) || !storyLive_(e, now)) throw new Error('الحلقة غير موجودة');
+    const ser = e && storySeries_().find(s => s.series_id === e.series_id);
+    if (!e || !ser || !truthy_(ser.visible) || !storySees_(e, me, now) || !storyLive_(e, now)) throw new Error('الحلقة غير موجودة');
     rate_('stw:' + me.user_id, 120, 3600);
     withLock_(() => { const key = id + ':' + me.user_id; if (!rows_('StoryViews').some(v => v.key === key)) append_('StoryViews', { key, ep_id: id, user_id: me.user_id, role: me.role, at: now_() }); });
     return { watched: true };
@@ -5128,7 +5157,7 @@ Object.assign(ACTIONS, {
       if (id) { old = rows_('StoryEpisodes').find(e => e.ep_id === id); if (!old) throw new Error('الحلقة غير موجودة'); }
       const row = { series_id: sid, title, description, kind: l.kind, ref: l.ref, rkey: l.rkey, cover, audience: aud.join(','), visible: p.visible !== false, publish_at: pub || '', ann };
       // الإعلان: لو الحلقة نزلت وإعلانها طلع خلاص، ما نعيدوش
-      const now = Date.now(), wasLive = old && storyLive_(old, now) && truthy_(old.visible) && learnIds_(old.ann_msgs).length;
+      const now = Date.now(), wasLive = old && storyLive_(old, now) && truthy_(old.visible) && learnIds_(old.ann_msgs).length && !(pub > now);
       if (old) storyAnnClear_(old);
       if (id) update_('StoryEpisodes', 'ep_id', id, row);
       else { id = id_('SE'); append_('StoryEpisodes', Object.assign({ ep_id: id, created_by: me.user_id, created_at: now_(), ann_msgs: '' }, row)); }

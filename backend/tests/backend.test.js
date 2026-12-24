@@ -2730,7 +2730,7 @@ test('جرس الكادر: تلاوة وحديث الطفل يوصلوا لمع�
   assert.ok(t.call('saveRelease', { kind: 'hadith', item_id: 'h1', classes: [t.g.rows_('Users').find(u => u.user_id === 'S1').class_id] }, admin).ok);
   assert.strictEqual(t.call('submitRecitation', h, kid3).error, 'الحديث غير متاح', 'not released to his class');
   const hr = t.call('submitRecitation', { ...h, title: '<b>x</b> الكلمة' }, kid);
-  assert.ok(hr.ok, JSON.stringify(hr)); assert.strictEqual(hr.data.kind, 'hadith'); assert.strictEqual(hr.data.label, 'حديث «bx/b الكلمة»');
+  assert.ok(hr.ok, JSON.stringify(hr)); assert.strictEqual(hr.data.kind, 'hadith'); assert.strictEqual(hr.data.label, 'حديث «الكلمة»', 'unknown id: Arabic letters only');
   assert.match(t.call('staffNotices', {}, teacher).data.items[0].text, /سمّع حديث/);
   const before = pointsOf(t, 'S1');
   assert.strictEqual(t.call('reviewRecitation', { rec_id: hr.data.rec_id, rating: 3 }, teacher).data.stars, 2);
@@ -2753,6 +2753,9 @@ test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، �
   const later = Date.now() + 3 * 864e5;
   const e2 = ep({ title: 'لفّ الدنيا', publish_at: later, ann: { on: true, audience: ['all'] } }).data;
   assert.strictEqual(e2.scheduled, true);
+  // الغلاف ما يكشفش رقم فيديو الحلقة المقفولة
+  ep({ ep_id: e2.ep_id, title: 'لفّ الدنيا', publish_at: later, cover: yt, ann: { on: true, audience: ['all'] } });
+  assert.strictEqual(t.call('stories', {}, kid).data.series[0].next.cover, '');
   const ek = ep({ title: 'للأطفال بس', audience: ['student'] }).data.ep_id;
   let k = t.call('stories', {}, kid).data;
   assert.strictEqual(k.series.length, 1, 'empty series hidden');
