@@ -1964,7 +1964,9 @@ test('الاقتراحات: المعلمة والأدمن ترسلان، وال�
   assert.ok(t.call('suggest', { text: 'فكرة من الطفل' }, kid).ok);
   assert.ok(t.call('suggest', { text: 'فكرة من المعلمة' }, teacher).ok);
   assert.ok(t.call('suggest', { text: 'فكرة من الأدمن' }, admin).ok);
-  assert.deepStrictEqual(t.call('pullNotices', { key: sub.data.key }).data.items.map(x => x.title), ['اقتراح جديد من معلمة']);
+  assert.deepStrictEqual(t.call('pullNotices', { key: sub.data.key }).data.items.map(x => x.title), ['🔔 يوسف بعت اقتراح: فكرة من الطفل'], 'one push per 3 minutes');
+  const bell = t.call('staffNotices', {}, admin).data;
+  assert.strictEqual(bell.unread, 3 - 1, 'admin does not get her own'); assert.deepStrictEqual(bell.items.map(x => x.name), ['أ. معلمة ثانية', 'يوسف']);
   const all = t.call('suggestions', {}, dev).data;
   assert.deepStrictEqual(all.map(x => [x.text, x.role]).sort(), [['فكرة من الأدمن', 'admin'], ['فكرة من الطفل', 'student'], ['فكرة من المعلمة', 'teacher']]);
   assert.strictEqual(t.call('suggestions', {}, admin).data.length, 3);
@@ -2697,6 +2699,89 @@ test('ترتيب أقسام المنصة: المطوّر بس يغيّره، و�
   assert.match(save({ role: 'superadmin', group: 'home', ids: [] }).error, /غير معروف/); assert.match(save({ role: 'student', group: '__proto__', ids: [] }).error, /غير معروف/);
   save({ role: 'student', group: 'home', ids: null });
   assert.deepStrictEqual(t.call('homeOrderAdmin', {}, sa).data, { admin: { kids: ['/teacher/chats/'] } });
+});
+
+test('جرس الكادر: تلاوة وحديث الطفل يوصلوا لمعلمة فصله والأدمن والمطوّر باسمه، وفصلها مميز، والتسميع ياخد نجوم', () => {
+  const t = setup();
+  const { admin, s3 } = twoClasses(t);
+  const teacher = t.login({ name: 'معلمة ثانية', pin: '222222' }), kid = t.login({ user_id: 'S1', pin: '1111' }), kid3 = t.login({ user_id: s3, pin: '3333' }), dev = t.login({ name: 'م.احمد', pin: '987654' });
+  assert.ok(t.call('addTeacher', { name: 'معلمة ب', pin: '774411', class_id: t.g.rows_('Users').find(u => u.user_id === s3).class_id }, admin).ok);
+  const tb = t.login({ name: 'معلمة ب', pin: '774411' });
+  const ok = { surah: 112, mime: 'audio/webm', data: webm(4000), duration: 20 };
+  assert.ok(t.call('submitRecitation', ok, kid).ok);
+  const tn = t.call('staffNotices', {}, teacher).data;
+  assert.strictEqual(tn.unread, 1); assert.strictEqual(tn.items[0].name, 'يوسف'); assert.match(tn.items[0].text, /رفع تلاوة سورة الإخلاص/); assert.strictEqual(tn.items[0].own, true);
+  assert.strictEqual(t.call('staffNotices', {}, tb).data.unread, 0, 'other class teacher');
+  assert.strictEqual(t.call('staffNotices', {}, dev).data.unread, 1);
+  assert.ok(t.call('submitRecitation', ok, kid3).ok);
+  const an = t.call('staffNotices', {}, admin).data;
+  assert.strictEqual(an.unread, 2, 'admin gets all classes');
+  assert.deepStrictEqual(an.items.map(x => x.own), [false, true], 'own class marked');
+  assert.match(t.call('staffNotices', {}, kid).error, /صلاحية/);
+  // التحديث الخفيف
+  const v = t.call('staffNotices', {}, teacher).data.ver;
+  assert.ok(t.call('staffNotices', { since: v }, teacher).data.same);
+  assert.ok(t.call('staffNoticeRead', { sn_id: tn.items[0].sn_id }, teacher).ok);
+  assert.strictEqual(t.call('staffNotices', { since: v }, teacher).data.unread, 0);
+  assert.strictEqual(t.call('staffNoticeRead', { all: true }, admin).data.read, 2);
+  // الحديث: لازم يكون مفتوح لفصله
+  const h = { ...ok, kind: 'hadith', ref: 'h1', title: 'الكلمة الطيبة صدقة' };
+  assert.strictEqual(t.call('submitRecitation', h, kid).error, 'الحديث غير متاح');
+  assert.ok(t.call('saveRelease', { kind: 'hadith', item_id: 'h1', classes: [t.g.rows_('Users').find(u => u.user_id === 'S1').class_id] }, admin).ok);
+  assert.strictEqual(t.call('submitRecitation', h, kid3).error, 'الحديث غير متاح', 'not released to his class');
+  const hr = t.call('submitRecitation', { ...h, title: '<b>x</b> الكلمة' }, kid);
+  assert.ok(hr.ok, JSON.stringify(hr)); assert.strictEqual(hr.data.kind, 'hadith'); assert.strictEqual(hr.data.label, 'حديث «bx/b الكلمة»');
+  assert.match(t.call('staffNotices', {}, teacher).data.items[0].text, /سمّع حديث/);
+  const before = pointsOf(t, 'S1');
+  assert.strictEqual(t.call('reviewRecitation', { rec_id: hr.data.rec_id, rating: 3 }, teacher).data.stars, 2);
+  assert.strictEqual(pointsOf(t, 'S1') - before, 2);
+  assert.match(t.call('notices', {}, kid).data[0].text, /سمعت تسميعك لحديث/);
+});
+
+test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، ميعاد نزول بعدّ تنازلي، إعلان أوتوماتيك، وشفتها', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' }), kid = t.login({ user_id: 'S1', pin: '1111' }), tch = t.login({ name: 'معلمة ثانية', pin: '222222' });
+  [kid, adm].forEach(u => assert.match(t.call('storySaveSeries', { title: 'x' }, u).error, /صلاحية/));
+  const s1 = t.call('storySaveSeries', { title: 'حكايات قبل الهلال' }, sa).data.series_id, s2 = t.call('storySaveSeries', { title: 'ليالي قنديل' }, sa).data.series_id;
+  const yt = 'https://youtu.be/dQw4w9WgXcQ';
+  const ep = (o) => t.call('storySaveEpisode', Object.assign({ series_id: s1, url: yt, audience: ['student', 'parent', 'teacher', 'admin'] }, o), sa);
+  assert.match(ep({ title: 'x', url: 'https://evil.com/v' }).error, /يوتيوب/);
+  assert.match(ep({ title: 'x', audience: [] }).error, /لمين/);
+  const e1 = ep({ title: 'الجيش اللي وقّفته طيور', ann: { on: true, audience: ['student', 'parent'] } });
+  assert.ok(e1.ok, JSON.stringify(e1)); assert.strictEqual(e1.data.announced, 2);
+  const kidAnn = t.call('inbox', {}, kid).data.anns; assert.ok(kidAnn.some(a => a.title === 'حلقة جديدة: الجيش اللي وقّفته طيور' && a.cta === 'stories'));
+  const later = Date.now() + 3 * 864e5;
+  const e2 = ep({ title: 'لفّ الدنيا', publish_at: later, ann: { on: true, audience: ['all'] } }).data;
+  assert.strictEqual(e2.scheduled, true);
+  const ek = ep({ title: 'للأطفال بس', audience: ['student'] }).data.ep_id;
+  let k = t.call('stories', {}, kid).data;
+  assert.strictEqual(k.series.length, 1, 'empty series hidden');
+  assert.deepStrictEqual(k.series[0].episodes.map(e => e.title), ['الجيش اللي وقّفته طيور', 'للأطفال بس']);
+  assert.strictEqual(k.series[0].next.title, 'لفّ الدنيا'); assert.strictEqual(k.series[0].next.ref, undefined, 'locked: no link'); assert.strictEqual(k.series[0].next.publish_at, later);
+  assert.ok(!t.call('stories', {}, tch).data.series[0].episodes.some(e => e.ep_id === ek), 'kid-only hidden from teacher');
+  assert.ok(!t.call('inbox', {}, kid).data.anns.some(a => a.title === 'حلقة جديدة: لفّ الدنيا'), 'scheduled ann not yet');
+  assert.match(t.call('storyWatched', { ep_id: e2.ep_id }, kid).error, /غير موجودة/);
+  // تعديل الميعاد قبل النزول: الإعلان القديم يتشال ويتعمل جديد
+  const before = t.g.rows_('Messages').length;
+  ep({ ep_id: e2.ep_id, title: 'لفّ الدنيا', publish_at: later + 3600e3, ann: { on: true, audience: ['all'] } });
+  assert.strictEqual(t.g.rows_('Messages').length, before);
+  assert.strictEqual(Number(t.g.rows_('Messages').slice(-1)[0].starts_at), later + 3600e3);
+  // شفتها
+  assert.ok(t.call('storyWatched', { ep_id: e1.data.ep_id }, kid).ok); t.call('storyWatched', { ep_id: e1.data.ep_id }, kid);
+  assert.strictEqual(t.call('stories', {}, kid).data.series[0].episodes[0].watched, true);
+  const ad = t.call('storiesAdmin', {}, sa).data;
+  assert.deepStrictEqual(ad.episodes.find(e => e.ep_id === e1.data.ep_id).views, { total: 1, student: 1, parent: 0, teacher: 0, admin: 0 });
+  assert.strictEqual(t.call('storyViews', { ep_id: e1.data.ep_id }, sa).data[0].name, 'يوسف');
+  // الترتيب والنقل
+  assert.ok(t.call('storySort', { series_id: s1, episodes: [ek, e1.data.ep_id] }, sa).ok);
+  assert.deepStrictEqual(t.call('stories', {}, kid).data.series[0].episodes.map(e => e.ep_id), [ek, e1.data.ep_id]);
+  ep({ ep_id: ek, series_id: s2, title: 'للأطفال بس', audience: ['student'] });
+  assert.ok(t.call('storySort', { series: [s2, s1] }, sa).ok);
+  assert.deepStrictEqual(t.call('stories', {}, kid).data.series.map(s => s.title), ['ليالي قنديل', 'حكايات قبل الهلال']);
+  assert.match(t.call('storyDeleteSeries', { series_id: s2 }, sa).error, /امسح حلقات/);
+  assert.ok(t.call('storyDeleteEpisode', { ep_id: e2.ep_id }, sa).ok);
+  assert.ok(!t.g.rows_('Messages').some(m => m.title === 'حلقة جديدة: لفّ الدنيا'), 'unstarted ann removed');
+  assert.match(ep({ title: 'x', ann: { on: true, audience: ['class'] } }).error, /الفصول/);
 });
 
 for (const [name, fn] of tests) {

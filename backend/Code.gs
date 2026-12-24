@@ -63,7 +63,11 @@ const SCHEMA = {
   // ولوحة أعمال الأسرة، وتحديات المواسم (day/starts/ends أرقام yyyymmdd)
   DuaRelease:   ['zikr_id', 'classes', 'note', 'file_id', 'file_kind', 'file_name', 'released_at', 'updated_by', 'updated_at'],
   HadithRelease:['zikr_id', 'classes', 'note', 'file_id', 'file_kind', 'file_name', 'released_at', 'updated_by', 'updated_at'],
-  Recitations:  ['rec_id', 'user_id', 'class_id', 'surah', 'file_id', 'mime', 'duration_sec', 'status', 'rating', 'note', 'reviewed_by', 'reviewed_at', 'created_at'],
+  Recitations:  ['rec_id', 'user_id', 'class_id', 'surah', 'file_id', 'mime', 'duration_sec', 'status', 'rating', 'note', 'reviewed_by', 'reviewed_at', 'created_at', 'kind', 'ref', 'title'],
+  StaffNotices: ['sn_id', 'user_id', 'kind', 'actor_id', 'class_id', 'text', 'url', 'ref', 'at', 'read'],
+  StorySeries:  ['series_id', 'title', 'hint', 'cover', 'episodes', 'sort', 'visible', 'created_at'],
+  StoryEpisodes:['ep_id', 'series_id', 'title', 'description', 'kind', 'ref', 'rkey', 'cover', 'audience', 'visible', 'publish_at', 'ann', 'ann_msgs', 'created_by', 'created_at'],
+  StoryViews:   ['key', 'ep_id', 'user_id', 'role', 'at'],
   Garden:       ['key', 'user_id', 'surah', 'reviews', 'last_day', 'confirmed_by', 'confirmed_at'],
   FamilyDeeds:  ['deed_id', 'parent_id', 'kid_id', 'deed', 'note', 'day', 'stars', 'at'],
   Challenges:   ['ch_id', 'class_id', 'title', 'season', 'unit', 'goal', 'starts', 'ends', 'active', 'created_by', 'created_at'],
@@ -529,7 +533,8 @@ const ACTIONS = {
     if (!text) throw new Error('اكتب اقتراحك');
     rate_('suggest:' + me.user_id, 10, 3600);
     append_('Suggestions', { id: id_('s'), from_user: me.user_id, role: me.role, text, status: 'جديد', at: now_() });
-    if (RANK[me.role] >= RANK.teacher) notifyStaffSuggestion_(me, text);
+    { const u = rows_('Users').find(x => x.user_id === me.user_id) || me, f = genderOf_(u) === 'f';
+      staffNotify_(u, 'sug', (me.role === 'student' ? (f ? 'بعتت اقتراح: ' : 'بعت اقتراح: ') : 'بعتت اقتراح: ') + String(text).replace(/\s+/g, ' ').slice(0, 70), '/teacher/suggestions/', ''); }
     return true;
   },
 
@@ -1374,20 +1379,6 @@ function classSuggestions_(me) {
   // المعلمة: اقتراحات أطفال فصلها، واقتراحاتها هي (اقتراحات المعلمات الأخريات للإدارة فقط)
   const u = {}; rows_('Users').forEach(x => { u[x.user_id] = x; });
   return all.filter(s => s.from_user === me.user_id || (u[s.from_user] && u[s.from_user].role === 'student' && String(u[s.from_user].class_id) === String(me.class_id)));
-}
-// اقتراح من معلمة أو أدمن: إشعار للأدمن والمطوّر (عدا صاحبته)، مرة كل ٥ دقائق مهما كثرت
-function notifyStaffSuggestion_(me, text) {
-  try {
-    const c = CacheService.getScriptCache();
-    if (c.get('sgn')) return;
-    c.put('sgn', '1', 300);
-    const staff = {}; rows_('Users').forEach(u => { if (!inactive_(u) && (u.role === 'admin' || u.role === 'superadmin') && u.user_id !== me.user_id) staff[u.user_id] = 1; });
-    const subs = rows_('PushSubs').filter(s => staff[s.user_id]);
-    if (!subs.length) return;
-    const item = { kind: 'review', title: 'اقتراح جديد من ' + String(me.role === 'admin' ? 'أدمن' : 'معلمة'), body: String(text).replace(/\s+/g, ' ').slice(0, 90), url: '/teacher/suggestions/' };
-    subs.forEach(s => queuePush_(s.sub_id, item));
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
-  } catch (e) { console.error(e); }
 }
 // قسم حرج على الشيت (قراءة ثم كتابة) لا يتداخل مع طلب آخر
 function withLock_(fn) {
@@ -3580,7 +3571,9 @@ function audioMagic_(b) {
 }
 function recOut_(r, users) {
   const s = JUZ_AMMA.find(x => x[0] === Number(r.surah)), u = users && users[r.user_id];
+  const isH = String(r.kind || '') === 'hadith', title = String(r.title || '');
   return { rec_id: String(r.rec_id), user_id: String(r.user_id), name: u ? String(u.name) : '', avatar: u ? String(u.avatar || '') : '', surah: Number(r.surah), surah_name: s ? s[1] : '',
+    kind: isH ? 'hadith' : 'surah', ref: String(r.ref || ''), title, label: isH ? 'حديث «' + title + '»' : 'سورة ' + (s ? s[1] : ''),
     file_id: String(r.file_id), duration_sec: Number(r.duration_sec) || 0, status: String(r.status), rating: Number(r.rating) || 0, note: String(r.note || ''),
     reviewed_at: String(r.reviewed_at || ''), created_at: String(r.created_at || '') };
 }
@@ -3595,7 +3588,15 @@ Object.assign(ACTIONS, {
   // الطفل يرسل تسجيله (Base64) — نوع صوت مسموح وبصمة صوت حقيقية، حجم ومدة محدودان، وحد يومي وحد للمنتظر
   submitRecitation: (p, me) => {
     if (me.role !== 'student') throw new Error('التسجيل للأطفال فقط');
-    const s = surahOf_(p.surah);
+    // تسجيل حديث: الحديث لازم يكون مفتوح لفصل الطفل، والعنوان للعرض بس (النص ثابت في الموقع)
+    const isH = String(p.kind || '') === 'hadith';
+    let s = [0, ''], ref = '', title = '';
+    if (isH) {
+      ref = String(p.ref || '').slice(0, 40);
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || !releasedOf_('HadithRelease', me.class_id).some(r => String(r.zikr_id) === ref)) throw new Error('الحديث غير متاح');
+      title = String(p.title || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (title.length < 2) throw new Error('الحديث غير متاح');
+    } else s = surahOf_(p.surah);
     const mime = String(p.mime || '').toLowerCase().split(';')[0].trim();
     if (!Object.prototype.hasOwnProperty.call(REC_MIME, mime)) throw new Error('نوع التسجيل غير مدعوم');
     const data = String(p.data || '');
@@ -3608,15 +3609,18 @@ Object.assign(ACTIONS, {
     if (bytes.length < 800) throw new Error('التسجيل قصير جدًا');
     if (bytes.length > REC_MAX_BYTES) throw new Error('التسجيل أطول من المسموح — دقيقتان على الأكثر');
     if (!audioMagic_(bytes)) throw new Error('الملف ليس تسجيلًا صوتيًا');
-    return withLock_(() => {
+    const out = withLock_(() => {
       if (rows_('Recitations').filter(r => r.user_id === me.user_id && r.status === 'pending').length >= REC_PENDING) throw new Error('عندك ٣ تسجيلات تنتظر المعلمة — بعد ما تسمعها تقدر ترسل غيرها');
       rate_('rec:' + me.user_id, REC_DAY, 86400); // الحد اليومي يُحسب على التسجيلات المقبولة فقط
       const folder = DriveApp.getFolderById(prop_('FOLDER_audio'));
-      const f = folder.createFile(Utilities.newBlob(bytes, mime, 'tilawa-' + me.user_id + '-' + s[0] + '-' + Date.now() + '.' + REC_MIME[mime]));
+      const f = folder.createFile(Utilities.newBlob(bytes, mime, (isH ? 'hadith-' + me.user_id + '-' + ref : 'tilawa-' + me.user_id + '-' + s[0]) + '-' + Date.now() + '.' + REC_MIME[mime]));
       const row = append_('Recitations', { rec_id: id_('R'), user_id: me.user_id, class_id: me.class_id, surah: s[0], file_id: f.getId(), mime, duration_sec: dur,
-        status: 'pending', rating: '', note: '', reviewed_by: '', reviewed_at: '', created_at: now_() });
+        status: 'pending', rating: '', note: '', reviewed_by: '', reviewed_at: '', created_at: now_(), kind: isH ? 'hadith' : 'surah', ref, title });
       return recOut_(row);
     });
+    const kid = rows_('Users').find(u => u.user_id === me.user_id) || me, f = genderOf_(kid) === 'f';
+    staffNotify_(kid, 'rec', (isH ? (f ? 'سمّعت حديث «' : 'سمّع حديث «') + out.title + '»' : (f ? 'رفعت تلاوة سورة ' : 'رفع تلاوة سورة ') + out.surah_name), '/teacher/recitations/', out.rec_id);
+    return out;
   },
 
   myRecitations: (p, me) => rows_('Recitations').filter(r => r.user_id === me.user_id).sort(byNewest_).slice(0, 30).map(r => recOut_(r)),
@@ -3635,10 +3639,10 @@ Object.assign(ACTIONS, {
     const note = String(p.note || '').trim().slice(0, 300);
     rate_('rrev:' + me.user_id, 200, 3600);
     return withLock_(() => {
-      const r = ownRec_(me, p.rec_id), s = surahOf_(r.surah);
+      const r = ownRec_(me, p.rec_id), o = recOut_(r), isH = o.kind === 'hadith';
       update_('Recitations', 'rec_id', r.rec_id, { status: 'reviewed', rating, note, reviewed_by: me.user_id, reviewed_at: now_() });
-      const first = awardOnce_('rc:' + r.rec_id, r.user_id, 'recite', 'سورة ' + s[1], RECITE_STARS, 'تلاوة سورة ' + s[1], me.user_id);
-      if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: 'المعلمة سمعت تلاوتك لسورة ' + s[1] + ' ' + '⭐'.repeat(rating) + (note ? ' — ' + note : ''), at: now_(), read: false });
+      const first = awardOnce_('rc:' + r.rec_id, r.user_id, 'recite', o.label, RECITE_STARS, isH ? 'تسميع ' + o.label : 'تلاوة ' + o.label, me.user_id);
+      if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: (isH ? 'المعلمة سمعت تسميعك ل' + o.label : 'المعلمة سمعت تلاوتك لسورة ' + o.surah_name) + ' ' + '⭐'.repeat(rating) + (note ? ' — ' + note : ''), at: now_(), read: false });
       return { stars: first ? RECITE_STARS : 0 };
     });
   },
@@ -4111,7 +4115,7 @@ Object.assign(POLICY, {
 const MSG_AUD = ['all', 'student', 'teacher', 'parent', 'class', 'user'];
 const MSG_REACTS = ['jzk', 'insha', 'hamd', 'mashallah', 'heart'];
 const ANN_SKIP = [0, 3, 5, 10];
-const ANN_CTA = ['quran', 'azkar', 'prayer', 'journey', 'games', 'names', 'tasks', 'duas', 'hadith', 'lectures'];
+const ANN_CTA = ['quran', 'azkar', 'prayer', 'journey', 'games', 'names', 'tasks', 'duas', 'hadith', 'lectures', 'stories'];
 const MSG_VOICE_MAX = 2.5 * 1024 * 1024, MSG_VOICE_SEC = 120;
 // الرسالة دي للمستخدم ده؟ (المعلمات = teacher و admin)
 function msgFor_(m, u) {
@@ -4931,5 +4935,247 @@ Object.assign(ACTIONS, {
       props_().setProperty('HOME_ORDER', JSON.stringify(all));
       return all;
     });
+  }
+});
+
+/* ============ جرس الكادر: إشعار باسم صاحبه لما طفل يرفع تلاوة/حديث أو حد يبعت اقتراح ============
+ * طفل ← معلمة فصله + كل المعلمات الأدمن + المطوّر. معلمة ← الأدمن + المطوّر. أدمن ← باقي الأدمن + المطوّر. المطوّر يوصله كله.
+ * كل حدث صف لكل مستلم في StaffNotices (الجرس)، وإشعار الموبايل بيتجمّع: واحد كل ٣ دقايق لكل شخص، واللي بعده «وكمان N في الجرس». */
+const SN_KINDS = ['rec', 'sug'], SN_PUSH_GAP = 180;
+Object.assign(POLICY, { staffNotices: { min: 'teacher' }, staffNoticeRead: { min: 'teacher', write: 1 } });
+function snVer_(uid) { const c = CacheService.getScriptCache(); let v = c.get('snv:' + uid); if (!v) { v = String(Date.now()); c.put('snv:' + uid, v, 21600); } return v; }
+function snBump_(uid) { CacheService.getScriptCache().put('snv:' + uid, String(Date.now()) + Math.floor(Math.random() * 1000), 21600); }
+function staffRecipients_(actor) {
+  const users = rows_('Users').filter(u => !inactive_(u)), out = {};
+  users.forEach(u => {
+    if (u.user_id === actor.user_id) return;
+    if (u.role === 'superadmin') out[u.user_id] = 1;
+    else if (u.role === 'admin' && actor.role !== 'superadmin') out[u.user_id] = 1;
+    else if (u.role === 'teacher' && actor.role === 'student' && String(u.class_id) === String(actor.class_id)) out[u.user_id] = 1;
+  });
+  if (actor.role === 'student') {
+    const c = rows_('Classes').find(x => String(x.class_id) === String(actor.class_id));
+    if (c && c.teacher_id && c.teacher_id !== actor.user_id && users.some(u => u.user_id === c.teacher_id)) out[c.teacher_id] = 1;
+  }
+  return Object.keys(out);
+}
+// النص من غير الاسم (الاسم بيتحط في العرض من جدول المستخدمين، فلو اتغير يتغير هنا كمان)
+function staffNotify_(actor, kind, text, url, ref) {
+  try {
+    if (SN_KINDS.indexOf(kind) < 0 || !actor || !actor.user_id) return;
+    const to = staffRecipients_(actor);
+    if (!to.length) return;
+    const at = now_(), t = String(text).replace(/\s+/g, ' ').trim().slice(0, 120);
+    withLock_(() => to.forEach(uid => append_('StaffNotices', { sn_id: id_('SN'), user_id: uid, kind, actor_id: actor.user_id, class_id: String(actor.class_id || ''), text: t, url, ref: String(ref || ''), at, read: false })));
+    to.forEach(snBump_);
+    const who = actor.role === 'student' ? String(actor.name || '') : teacherTitle_(actor);
+    const c = CacheService.getScriptCache(), now = [];
+    to.forEach(uid => {
+      const k = 'snp:' + uid, hit = c.get(k);
+      if (hit !== null) { c.put(k, String(Number(hit) + 1), SN_PUSH_GAP); return; }
+      c.put(k, '0', SN_PUSH_GAP); now.push(uid);
+    });
+    if (now.length) pushUsers_(now, { kind: 'review', title: '🔔 ' + who + ' ' + t.slice(0, 60), body: kind === 'rec' ? 'اضغطي واسمعي التسجيل' : 'اضغطي واقري الاقتراح', url });
+  } catch (e) { console.error(e); }
+}
+Object.assign(ACTIONS, {
+  // الجرس: آخر ٥٠ إشعار، وعدد اللي ما اتقراش، و«فصلك» علشان الحواف الدهبي
+  staffNotices: (p, me) => {
+    const ver = snVer_(me.user_id);
+    if (p.since && String(p.since) === ver) return { same: true, ver };
+    const users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    const classes = {}; rows_('Classes').forEach(c => { classes[c.class_id] = c; });
+    const mine = rows_('StaffNotices').filter(n => n.user_id === me.user_id);
+    const unread = mine.filter(n => !truthy_(n.read)).length;
+    const myClass = String(me.class_id || '');
+    const items = mine.slice(-50).reverse().map(n => {
+      const a = users[n.actor_id], cl = classes[n.class_id];
+      return { sn_id: n.sn_id, kind: n.kind, text: String(n.text), url: String(n.url), ref: String(n.ref || ''), at: n.at, read: truthy_(n.read),
+        name: a ? (a.role === 'student' ? String(a.name) : teacherTitle_(a)) : '', avatar: a ? String(a.avatar || '') : '', gender: genderOf_(a), role: a ? a.role : '',
+        class_id: String(n.class_id || ''), class_name: cl ? String(cl.name) : '', own: !!myClass && String(n.class_id) === myClass && (!a || a.role === 'student') };
+    });
+    return { ver, unread, items };
+  },
+  // يعلّم إشعار واحد أو الكل مقروء
+  staffNoticeRead: (p, me) => {
+    const all = p.all === true, id = String(p.sn_id || '');
+    let n = 0;
+    withLock_(() => rows_('StaffNotices').forEach(x => { if (x.user_id === me.user_id && !truthy_(x.read) && (all || x.sn_id === id)) { update_('StaffNotices', 'sn_id', x.sn_id, { read: true }); n++; } }));
+    if (n) snBump_(me.user_id);
+    return { read: n };
+  }
+});
+
+/* ============ القصص: مسلسلات وحلقات (يوتيوب/درايف) لكل المستخدمين ============
+ * المطوّر بس بيضيف ويرتّب ويخفي ويحدد مين يشوف كل حلقة وميعاد نزولها. الحلقة اللي ميعادها لسه بتظهر «قريبًا» بعدّ تنازلي من غير لينك.
+ * مع النزول بيطلع إعلان أوتوماتيك (مجدول على نفس الميعاد) للناس اللي اختارهم. وكل واحد بيتعلّم عنده «شفتها ✓»، والمطوّر يشوف العدد. */
+const STORY_AUD = ['student', 'parent', 'teacher', 'admin'], STORY_ANN_AUD = ['all', 'student', 'parent', 'teacher', 'class'];
+Object.assign(POLICY, {
+  stories: { min: 'student', parent: 1 }, storyWatched: { min: 'student', parent: 1, write: 1 },
+  storiesAdmin: { min: 'superadmin' }, storySaveSeries: { min: 'superadmin', write: 1, audit: 1 }, storyDeleteSeries: { min: 'superadmin', write: 1, audit: 1 },
+  storySaveEpisode: { min: 'superadmin', write: 1, audit: 1 }, storyDeleteEpisode: { min: 'superadmin', write: 1, audit: 1 }, storySort: { min: 'superadmin', write: 1, audit: 1 },
+  storyViews: { min: 'superadmin' }
+});
+function storySeries_() { return rows_('StorySeries').sort(bySort_); }
+function storyCover_(v) { const s = String(v || '').trim(); if (!s) return ''; const l = learnLink_(s); return l.kind === 'drive' ? 'drive:' + l.ref : 'yt:' + l.ref; }
+function storySees_(e, me, now) { return truthy_(e.visible) && (me.role === 'superadmin' || learnIds_(e.audience).indexOf(me.role) >= 0); }
+function storyLive_(e, now) { const t = Number(e.publish_at) || 0; return !t || t <= now; }
+function storyEpOut_(e, now, full) {
+  const live = storyLive_(e, now), o = { ep_id: e.ep_id, series_id: e.series_id, title: String(e.title), description: live || full ? String(e.description || '') : '', cover: String(e.cover || ''),
+    publish_at: Number(e.publish_at) || 0, live };
+  if (live || full) { o.kind = e.kind; o.ref = String(e.ref); o.rkey = String(e.rkey || ''); }
+  return o;
+}
+// الحلقات اللي ظاهرة (النازلة) + أقرب حلقة جاية في كل مسلسل (قريبًا)
+function storiesFor_(me) {
+  const now = Date.now(), eps = {}; rows_('StoryEpisodes').forEach(e => { if (storySees_(e, me, now)) eps[e.ep_id] = e; });
+  const seen = {}; rows_('StoryViews').forEach(v => { if (v.user_id === me.user_id) seen[v.ep_id] = 1; });
+  const series = storySeries_().filter(s => truthy_(s.visible)).map(s => {
+    const ids = learnIds_(s.episodes).filter(i => eps[i]), live = ids.filter(i => storyLive_(eps[i], now));
+    const next = ids.filter(i => !storyLive_(eps[i], now)).sort((a, b) => Number(eps[a].publish_at) - Number(eps[b].publish_at))[0];
+    return { series_id: s.series_id, title: String(s.title), hint: String(s.hint || ''), cover: String(s.cover || ''),
+      episodes: live.map(i => Object.assign(storyEpOut_(eps[i], now), { watched: !!seen[i] })), next: next ? storyEpOut_(eps[next], now) : null };
+  }).filter(s => s.episodes.length || s.next);
+  return { series, now };
+}
+// الإعلان الأوتوماتيك: إعلان (أو أكتر، واحد لكل جمهور) مجدول على ميعاد الحلقة. لو الحلقة اتعدلت قبل ما الإعلان يطلع بيتشال ويتعمل من جديد
+function storyAnnClear_(e) {
+  const now = Date.now();
+  learnIds_(e.ann_msgs).forEach(id => { const m = rows_('Messages').find(x => x.msg_id === id); if (m && Number(m.starts_at) > now) remove_('Messages', 'msg_id', id); });
+}
+function storyAnnMake_(e, me) {
+  let a = null; try { a = JSON.parse(String(e.ann || '')); } catch (x) { /* مفيش إعلان */ }
+  if (!a || !a.on || !truthy_(e.visible)) return '';
+  const t = Number(e.publish_at) || 0, starts = t > Date.now() + 61e3 ? t : 0, ids = [];
+  const targets = a.audience.indexOf('all') >= 0 ? [{ audience: 'all' }] : a.audience.filter(x => x !== 'class').map(x => ({ audience: x })).concat((a.classes || []).map(c => ({ audience: 'class', class_id: c })));
+  targets.forEach(tg => {
+    const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.title || ('حلقة جديدة: ' + e.title)).slice(0, 80), body: String(a.body || e.description || 'حلقة جديدة نزلت في قسم القصص، يلا نتفرج 🎬').slice(0, 1500), audience: tg.audience, class_id: tg.class_id || '',
+      starts_at: starts, popup: true, push: true, cta: 'stories', skip: 5 }, me);
+    ids.push(r.msg_id);
+  });
+  return ids.join(',');
+}
+function storyAnnClean_(p) {
+  const a = p && typeof p === 'object' ? p : {};
+  if (!a.on) return '';
+  const aud = STORY_ANN_AUD.filter(x => Array.isArray(a.audience) && a.audience.indexOf(x) >= 0);
+  const known = rows_('Classes').map(c => String(c.class_id)), classes = (Array.isArray(a.classes) ? a.classes : []).map(String).filter((c, i, l) => known.indexOf(c) >= 0 && l.indexOf(c) === i).slice(0, 50);
+  if (aud.indexOf('class') >= 0 && !classes.length) throw new Error('اختار الفصول اللي يوصلها الإعلان');
+  if (!aud.length) throw new Error('اختار الإعلان يوصل لمين');
+  return JSON.stringify({ on: true, audience: aud, classes: aud.indexOf('class') >= 0 ? classes : [], title: String(a.title || '').trim().replace(/\s+/g, ' ').slice(0, 80), body: String(a.body || '').trim().slice(0, 1500) });
+}
+Object.assign(ACTIONS, {
+  stories: (p, me) => storiesFor_(me),
+
+  // «شفتها ✓»: مرة واحدة لكل شخص وحلقة (المعاينة ما بتتحسبش)
+  storyWatched: (p, me) => {
+    if (me.imp) return { watched: true };
+    const id = String(p.ep_id || ''), now = Date.now();
+    const e = rows_('StoryEpisodes').find(x => x.ep_id === id);
+    if (!e || !storySees_(e, me, now) || !storyLive_(e, now)) throw new Error('الحلقة غير موجودة');
+    rate_('stw:' + me.user_id, 120, 3600);
+    withLock_(() => { const key = id + ':' + me.user_id; if (!rows_('StoryViews').some(v => v.key === key)) append_('StoryViews', { key, ep_id: id, user_id: me.user_id, role: me.role, at: now_() }); });
+    return { watched: true };
+  },
+
+  storiesAdmin: () => {
+    const now = Date.now(), views = {};
+    rows_('StoryViews').forEach(v => { const o = views[v.ep_id] || (views[v.ep_id] = { total: 0, student: 0, parent: 0, teacher: 0, admin: 0 }); o.total++; if (o[v.role] !== undefined) o[v.role]++; });
+    return {
+      series: storySeries_().map(s => ({ series_id: s.series_id, title: String(s.title), hint: String(s.hint || ''), cover: String(s.cover || ''), visible: truthy_(s.visible), episodes: learnIds_(s.episodes) })),
+      episodes: rows_('StoryEpisodes').map(e => { let a = null; try { a = JSON.parse(String(e.ann || '')); } catch (x) { /* لا شيء */ }
+        return Object.assign(storyEpOut_(e, now, true), { audience: learnIds_(e.audience), visible: truthy_(e.visible), ann: a, views: views[e.ep_id] || { total: 0, student: 0, parent: 0, teacher: 0, admin: 0 } }); }),
+      classes: rows_('Classes').map(c => ({ class_id: c.class_id, name: String(c.name) }))
+    };
+  },
+
+  storySaveSeries: (p) => {
+    const title = String(p.title || '').trim().replace(/\s+/g, ' ').slice(0, 60), hint = String(p.hint || '').trim().replace(/\s+/g, ' ').slice(0, 150);
+    if (!title) throw new Error('اكتب اسم المسلسل');
+    const cover = storyCover_(p.cover);
+    return withLock_(() => {
+      const row = { title, hint, cover, visible: p.visible !== false };
+      let id = String(p.series_id || '');
+      if (id) { if (!storySeries_().some(s => s.series_id === id)) throw new Error('المسلسل غير موجود'); update_('StorySeries', 'series_id', id, row); }
+      else { id = id_('SS'); append_('StorySeries', Object.assign({ series_id: id, episodes: '', sort: storySeries_().length + 1, created_at: now_() }, row)); }
+      return { series_id: id };
+    });
+  },
+
+  storyDeleteSeries: (p) => withLock_(() => {
+    const id = String(p.series_id || ''), s = storySeries_().find(x => x.series_id === id);
+    if (!s) throw new Error('المسلسل غير موجود');
+    if (learnIds_(s.episodes).length) throw new Error('امسح حلقات المسلسل الأول، أو اخفيه');
+    remove_('StorySeries', 'series_id', id);
+    return true;
+  }),
+
+  storySaveEpisode: (p, me) => {
+    const title = String(p.title || '').trim().replace(/\s+/g, ' ').slice(0, 100), description = String(p.description || '').trim().slice(0, 1000);
+    if (!title) throw new Error('اكتب اسم الحلقة');
+    const aud = STORY_AUD.filter(a => Array.isArray(p.audience) && p.audience.indexOf(a) >= 0);
+    if (!aud.length) throw new Error('اختار الحلقة تظهر لمين');
+    const l = learnLink_(p.url), cover = storyCover_(p.cover);
+    let pub = Math.floor(Number(p.publish_at) || 0);
+    if (pub && pub <= Date.now() + 60e3) pub = 0;
+    if (pub > Date.now() + 90 * 864e5) throw new Error('الميعاد بعيد أوي (٩٠ يوم على الأكثر)');
+    const ann = storyAnnClean_(p.ann);
+    const sid = String(p.series_id || '');
+    return withLock_(() => {
+      const ser = storySeries_().find(s => s.series_id === sid);
+      if (!ser) throw new Error('اختار المسلسل');
+      let id = String(p.ep_id || ''), old = null;
+      if (id) { old = rows_('StoryEpisodes').find(e => e.ep_id === id); if (!old) throw new Error('الحلقة غير موجودة'); }
+      const row = { series_id: sid, title, description, kind: l.kind, ref: l.ref, rkey: l.rkey, cover, audience: aud.join(','), visible: p.visible !== false, publish_at: pub || '', ann };
+      // الإعلان: لو الحلقة نزلت وإعلانها طلع خلاص، ما نعيدوش
+      const now = Date.now(), wasLive = old && storyLive_(old, now) && truthy_(old.visible) && learnIds_(old.ann_msgs).length;
+      if (old) storyAnnClear_(old);
+      if (id) update_('StoryEpisodes', 'ep_id', id, row);
+      else { id = id_('SE'); append_('StoryEpisodes', Object.assign({ ep_id: id, created_by: me.user_id, created_at: now_(), ann_msgs: '' }, row)); }
+      const cur = rows_('StoryEpisodes').find(e => e.ep_id === id);
+      let msgs = old && wasLive ? String(old.ann_msgs) : '';
+      if (!wasLive) msgs = storyAnnMake_(cur, me);
+      update_('StoryEpisodes', 'ep_id', id, { ann_msgs: msgs });
+      // المسلسل: الحلقة في آخره، ولو اتنقلت لمسلسل تاني تتشال من القديم
+      storySeries_().forEach(s => {
+        const ids = learnIds_(s.episodes), has = ids.indexOf(id) >= 0, on = s.series_id === sid;
+        if (has !== on) update_('StorySeries', 'series_id', s.series_id, { episodes: (on ? ids.concat(id) : ids.filter(x => x !== id)).join(',') });
+      });
+      return { ep_id: id, announced: msgs ? learnIds_(msgs).length : 0, scheduled: !!pub };
+    });
+  },
+
+  storyDeleteEpisode: (p) => withLock_(() => {
+    const id = String(p.ep_id || ''), e = rows_('StoryEpisodes').find(x => x.ep_id === id);
+    if (!e) throw new Error('الحلقة غير موجودة');
+    storyAnnClear_(e);
+    storySeries_().forEach(s => { const ids = learnIds_(s.episodes); if (ids.indexOf(id) >= 0) update_('StorySeries', 'series_id', s.series_id, { episodes: ids.filter(x => x !== id).join(',') }); });
+    rows_('StoryViews').filter(v => v.ep_id === id).forEach(v => remove_('StoryViews', 'key', v.key));
+    remove_('StoryEpisodes', 'ep_id', id);
+    bumpMsgVer_();
+    return true;
+  }),
+
+  // الترتيب: series = ترتيب المسلسلات، أو series_id + episodes = ترتيب حلقات مسلسل
+  storySort: (p) => withLock_(() => {
+    const all = storySeries_();
+    if (p.series_id) {
+      const s = all.find(x => x.series_id === String(p.series_id));
+      if (!s) throw new Error('المسلسل غير موجود');
+      const cur = learnIds_(s.episodes), want = (Array.isArray(p.episodes) ? p.episodes : []).map(String);
+      update_('StorySeries', 'series_id', s.series_id, { episodes: learnApply_(cur, want).join(',') });
+      return true;
+    }
+    const want = (Array.isArray(p.series) ? p.series : []).map(String);
+    learnApply_(all.map(s => String(s.series_id)), want).forEach((id, i) => update_('StorySeries', 'series_id', id, { sort: i + 1 }));
+    return true;
+  }),
+
+  // مين شاف الحلقة (الأسماء والفصل)، للمطوّر بس
+  storyViews: (p) => {
+    const id = String(p.ep_id || ''), users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    const classes = {}; rows_('Classes').forEach(c => { classes[c.class_id] = c; });
+    return rows_('StoryViews').filter(v => v.ep_id === id).reverse().map(v => { const u = users[v.user_id];
+      return { name: u ? (u.role === 'student' || u.role === 'parent' ? String(u.name) : teacherTitle_(u)) : '', role: v.role, class_name: u && classes[u.class_id] ? String(classes[u.class_id].name) : '', at: v.at }; });
   }
 });
