@@ -59,7 +59,10 @@ export function StaffBell({ className }: { className?: string }) {
   const go = async (x: StaffNotice) => {
     setOpen(false);
     if (!x.read) markRead(x.sn_id);
-    router.push(noticeHref(x));
+    const href = noticeHref(x), samePage = location.pathname.replace(/\/$/, "").endsWith(x.url.replace(/\/$/, ""));
+    // نفس الصفحة بفصل تاني: تحميل جديد علشان اختيار الفصل يتقري من الرابط
+    if (samePage && x.class_id) { try { localStorage.setItem("serah_class", x.class_id); } catch { /* لا شيء */ } location.assign(`${location.pathname}?class=${encodeURIComponent(x.class_id)}`); }
+    else router.push(href);
   };
   const readAll = async () => { try { await api("staffNoticeRead", { all: true }); await refreshBell(true); } catch { /* لا شيء */ } };
 
@@ -87,7 +90,7 @@ export function StaffBell({ className }: { className?: string }) {
                       !x.read && !x.own && "bg-primary/5")}>
                     {x.role === "student" ? <KidAvatar value={x.avatar} size={36} /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary">{x.kind === "sug" ? <Lightbulb className="size-4" /> : <Mic className="size-4" />}</span>}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm leading-6"><b>{x.name}</b> {x.text}</span>
+                      <span className="block text-sm leading-6"><b>{x.name || (x.kind === "rec" ? "طفل" : "حساب محذوف")}</b> {x.text}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
                         <span>{x.kind === "rec" ? "🎙️" : "💡"} {when(x.at)}</span>
                         {x.class_name && <span className={cn(x.own && "font-bold text-amber-600 dark:text-amber-300")}>{x.own ? "⭐ فصلك" : x.class_name}</span>}

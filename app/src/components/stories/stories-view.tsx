@@ -21,16 +21,17 @@ function EpThumb({ e }: { e: StoryEp }) {
 }
 
 // الساعة بتعدّ لوحدها، ولما الميعاد ييجي بنجيب الحلقة على طول
-function useNow(onReach?: number, cb?: () => void) {
-  const [now, setNow] = useState(() => Date.now());
-  const fired = useRef(false);
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
-  useEffect(() => { if (onReach && now >= onReach && !fired.current) { fired.current = true; cb?.(); } }, [now, onReach, cb]);
+// skew = ساعة السيرفر ناقص ساعة الجهاز (علشان الجهاز اللي ساعته غلط)، ولو السيرفر لسه ما نزّلهاش نسأل تاني كل ١٥ ثانية
+function useNow(onReach?: number, cb?: () => void, skew = 0) {
+  const [now, setNow] = useState(() => Date.now() + skew);
+  const last = useRef(0);
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now() + skew), 1000); return () => window.clearInterval(t); }, [skew]);
+  useEffect(() => { if (onReach && now >= onReach && now - last.current > 15_000) { last.current = now; cb?.(); } }, [now, onReach, cb]);
   return now;
 }
 
-function NextCard({ e, onReach }: { e: StoryEp; onReach: () => void }) {
-  const now = useNow(e.publish_at, onReach);
+function NextCard({ e, onReach, skew = 0 }: { e: StoryEp; onReach: () => void; skew?: number }) {
+  const now = useNow(e.publish_at, onReach, skew);
   return (
     <div data-testid="story-next" className="relative flex h-full flex-col overflow-hidden rounded-[24px] border-2 border-dashed border-amber-400/70 bg-card shadow-soft">
       <span className="relative block aspect-video w-full overflow-hidden">
@@ -73,6 +74,9 @@ function Inner() {
   const ep = q.get("e") ?? "";
   const { data, loading, error, reload } = useApi<StoriesData>("stories");
   const [seen, setSeen] = useState<Record<string, true>>({});
+  const [skew, setSkew] = useState(0);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- فرق الساعة بيتحسب لما البيانات توصل
+  useEffect(() => { if (data?.now) setSkew(data.now - Date.now()); }, [data]);
   useEffect(() => { if (ep) window.scrollTo({ top: 0 }); }, [ep]);
   const series = data?.series ?? [];
   const link = (id?: string) => (id ? `${path}?e=${encodeURIComponent(id)}` : path);
@@ -103,7 +107,7 @@ function Inner() {
             {next && <Link href={link(next.ep_id)} className={cn(buttonVariants({ variant: "hero", size: "lg2" }))}>الحلقة اللي بعدها <ArrowLeft /></Link>}
           </nav>
         )}
-        {!next && ser.next && <div className="max-w-sm"><NextCard e={ser.next} onReach={refresh} /></div>}
+        {!next && ser.next && <div className="max-w-sm"><NextCard e={ser.next} onReach={refresh} skew={skew} /></div>}
       </div>
     );
   }
@@ -134,7 +138,7 @@ function Inner() {
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {s.episodes.map((e, i) => <EpCard key={e.ep_id} e={e} i={i} href={link(e.ep_id)} />)}
-              {s.next && <NextCard e={s.next} onReach={refresh} />}
+              {s.next && <NextCard e={s.next} onReach={refresh} skew={skew} />}
             </div>
           </section>
         );

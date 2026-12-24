@@ -94,10 +94,10 @@ export function TeacherShell({ children, roles = ["teacher", "admin", "superadmi
   return (
     <div className="min-h-svh pb-28 lg:pb-0">
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4">
           <Link href={role === "superadmin" ? "/admin/" : "/teacher/"} className="flex shrink-0 items-center" aria-label="المُنْتَهَى — الرئيسية"><BrandMark /></Link>
           <nav aria-label="أقسام المعلمة" className="hidden items-center gap-1 rounded-[22px] border bg-card/80 p-1 shadow-soft lg:flex"><Tabs active={active} where="top" /></nav>
-          <div className="flex items-center gap-2">{user && <StaffBell />}{user && <AnnButton href="/teacher/news/" />}{user && (role === "admin" || role === "superadmin") && <ChatsButton />}{user && role !== "superadmin" && <InboxButton href="/teacher/messages/" />}<ProfileMenu role={role} name={name} onLogout={logout} /></div>
+          <div className="flex items-center gap-1 sm:gap-2">{user && <StaffBell className="size-10 sm:size-11" />}{user && <AnnButton href="/teacher/news/" />}{user && (role === "admin" || role === "superadmin") && <ChatsButton />}{user && role !== "superadmin" && <InboxButton href="/teacher/messages/" />}<ProfileMenu role={role} name={name} onLogout={logout} /></div>
         </div>
       </header>
 

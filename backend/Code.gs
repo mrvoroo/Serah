@@ -534,7 +534,7 @@ const ACTIONS = {
     rate_('suggest:' + me.user_id, 10, 3600);
     append_('Suggestions', { id: id_('s'), from_user: me.user_id, role: me.role, text, status: 'جديد', at: now_() });
     { const u = rows_('Users').find(x => x.user_id === me.user_id) || me, f = genderOf_(u) === 'f';
-      staffNotify_(u, 'sug', (me.role === 'student' ? (f ? 'بعتت اقتراح: ' : 'بعت اقتراح: ') : 'بعتت اقتراح: ') + String(text).replace(/\s+/g, ' ').slice(0, 70), '/teacher/suggestions/', ''); }
+      staffNotify_(u, 'sug', (me.role === 'superadmin' ? 'بعت اقتراح: ' : me.role === 'student' && !f ? 'بعت اقتراح: ' : 'بعتت اقتراح: ') + String(text).replace(/\s+/g, ' ').slice(0, 70), '/teacher/suggestions/', ''); }
     return true;
   },
 
@@ -4991,7 +4991,7 @@ function staffNotify_(actor, kind, text, url, ref) {
       if (hit !== null) { c.put(k, String(Number(hit) + 1), SN_PUSH_GAP); return; }
       c.put(k, '0', SN_PUSH_GAP); now.push(uid);
     });
-    if (now.length) pushUsers_(now, { kind: 'review', title: '🔔 ' + who + ' ' + t.slice(0, 60), body: kind === 'rec' ? 'اضغطي واسمعي التسجيل' : 'اضغطي واقري الاقتراح', url });
+    if (now.length) pushUsers_(now, { kind: 'review', title: '🔔 ' + who + ' ' + t.slice(0, 60), body: kind === 'rec' ? 'اضغط هنا لسماع التسجيل' : 'اضغط هنا لقراءة الاقتراح', url });
   } catch (e) { console.error(e); }
 }
 Object.assign(ACTIONS, {
@@ -5007,7 +5007,7 @@ Object.assign(ACTIONS, {
     const items = mine.slice(-50).reverse().map(n => {
       const a = users[n.actor_id], cl = classes[n.class_id];
       return { sn_id: n.sn_id, kind: n.kind, text: String(n.text), url: String(n.url), ref: String(n.ref || ''), at: n.at, read: truthy_(n.read),
-        name: a ? (a.role === 'student' ? String(a.name) : teacherTitle_(a)) : '', avatar: a ? String(a.avatar || '') : '', gender: genderOf_(a), role: a ? a.role : '',
+        name: a ? (a.role === 'student' ? String(a.name) : teacherTitle_(a)) : '', avatar: a ? String(a.avatar || '') : '', gender: genderOf_(a), role: a ? a.role : (n.kind === 'rec' ? 'student' : ''),
         class_id: String(n.class_id || ''), class_name: cl ? String(cl.name) : '', own: !!myClass && String(n.class_id) === myClass && (!a || a.role === 'student') };
     });
     return { ver, unread, items };
@@ -5170,7 +5170,7 @@ Object.assign(ACTIONS, {
         const ids = learnIds_(s.episodes), has = ids.indexOf(id) >= 0, on = s.series_id === sid;
         if (has !== on) update_('StorySeries', 'series_id', s.series_id, { episodes: (on ? ids.concat(id) : ids.filter(x => x !== id)).join(',') });
       });
-      return { ep_id: id, announced: msgs ? learnIds_(msgs).length : 0, scheduled: !!pub };
+      return { ep_id: id, announced: wasLive ? 0 : msgs ? learnIds_(msgs).length : 0, scheduled: !!pub };
     });
   },
 
@@ -5179,7 +5179,7 @@ Object.assign(ACTIONS, {
     if (!e) throw new Error('الحلقة غير موجودة');
     storyAnnClear_(e);
     storySeries_().forEach(s => { const ids = learnIds_(s.episodes); if (ids.indexOf(id) >= 0) update_('StorySeries', 'series_id', s.series_id, { episodes: ids.filter(x => x !== id).join(',') }); });
-    rows_('StoryViews').filter(v => v.ep_id === id).forEach(v => remove_('StoryViews', 'key', v.key));
+    { const sh = ss_().getSheetByName('StoryViews'); if (sh) { const v = sh.getDataRange().getValues(), ei = v[0].indexOf('ep_id'); for (let i = v.length - 1; i >= 1; i--) if (String(v[i][ei]) === id) sh.deleteRow(i + 1); } }
     remove_('StoryEpisodes', 'ep_id', id);
     bumpMsgVer_();
     return true;
