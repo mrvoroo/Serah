@@ -2749,7 +2749,7 @@ test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، �
   assert.match(ep({ title: 'x', audience: [] }).error, /لمين/);
   const e1 = ep({ title: 'الجيش اللي وقّفته طيور', ann: { on: true, audience: ['student', 'parent'] } });
   assert.ok(e1.ok, JSON.stringify(e1)); assert.strictEqual(e1.data.announced, 2);
-  const kidAnn = t.call('inbox', {}, kid).data.anns; assert.ok(kidAnn.some(a => a.title === 'حلقة جديدة: الجيش اللي وقّفته طيور' && a.cta === 'stories'));
+  const kidAnn = t.call('inbox', {}, kid).data.anns; assert.ok(kidAnn.some(a => a.title === 'حلقة جديدة: الجيش اللي وقّفته طيور' && a.cta === 'story:' + e1.data.ep_id));
   const later = Date.now() + 3 * 864e5;
   const e2 = ep({ title: 'لفّ الدنيا', publish_at: later, ann: { on: true, audience: ['all'] } }).data;
   assert.strictEqual(e2.scheduled, true);

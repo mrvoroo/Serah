@@ -5115,7 +5115,7 @@ function storyAnnMake_(e, me) {
   STORY_ANN_INTERNAL = true;
   try { targets.forEach(tg => {
     const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.title || ('حلقة جديدة: ' + e.title)).slice(0, 80), body: String(a.body || e.description || 'حلقة جديدة نزلت في قسم القصص، يلا نتفرج 🎬').slice(0, 1500), audience: tg.audience, class_id: tg.class_id || '',
-      starts_at: starts, popup: true, push: true, cta: 'stories', skip: 5 }, me);
+      starts_at: starts, popup: true, push: true, cta: 'story:' + e.ep_id, skip: 5 }, me);
     ids2.push(r.msg_id);
   }); } catch (x) { ids2.forEach(id => remove_('Messages', 'msg_id', id)); bumpMsgVer_(); throw x; } finally { STORY_ANN_INTERNAL = false; }
   return ids.join(',');
