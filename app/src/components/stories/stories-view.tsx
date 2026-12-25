@@ -81,6 +81,13 @@ function Inner() {
   const series = data?.series ?? [];
   const link = (id?: string) => (id ? `${path}?e=${encodeURIComponent(id)}` : path);
   const refresh = () => { invalidate("stories"); void reload(); };
+  // القايمة بتتجدد لما يضغط زرار حلقة في إعلان، ولما يرجع للصفحة، وكل دقيقة وهي مفتوحة
+  useEffect(() => {
+    const go = () => { if (!document.hidden) { invalidate("stories"); void reload(); } };
+    window.addEventListener("serah-stories", go); window.addEventListener("focus", go); document.addEventListener("visibilitychange", go);
+    const t = window.setInterval(go, 60_000);
+    return () => { window.removeEventListener("serah-stories", go); window.removeEventListener("focus", go); document.removeEventListener("visibilitychange", go); window.clearInterval(t); };
+  }, [reload]);
 
   if (loading && !data) return <div className="flex flex-col gap-4"><Skeleton className="h-28 rounded-[28px]" /><div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-video rounded-[24px]" />)}</div></div>;
   if (error && !data) return <div role="alert" className="rounded-[24px] border bg-card p-6 text-center">{error} <button type="button" onClick={reload} className="h-11 px-2 font-bold text-primary">إعادة المحاولة</button></div>;

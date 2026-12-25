@@ -25,7 +25,10 @@ export function KidHadith() {
   const byId = new Map(rel.map((r) => [r.zikr_id, r]));
   const list = HADITH_ORDER.map(hadithById).filter((h): h is NonNullable<typeof h> => !!h && byId.has(h.id));
   const got = new Set((Array.isArray(ach.data) ? ach.data : []).filter((a) => a.kind === "hadith").map((a) => norm(a.title)));
-  const memorized = list.filter((h) => got.has(norm(h.title))).length;
+  // «حفظته»: المعلمة سجّلت إنه حفظه، أو سمعت تسميعه
+  const heard = new Set(mine.filter((r) => r.kind === "hadith" && r.status === "reviewed").map((r) => r.ref));
+  const done_ = (h: { id: string; title: string }) => got.has(norm(h.title)) || heard.has(h.id);
+  const memorized = list.filter(done_).length;
 
   return (
     <section aria-labelledby="kh-title" className="flex flex-col gap-4">
@@ -53,7 +56,7 @@ export function KidHadith() {
           <div role="status" className="flex items-center gap-2 rounded-2xl bg-secondary p-3 text-sm font-bold"><Award className="size-4 text-amber-500" /> {g("حفظت", "حفظتِ")} {ar(memorized)} من {ar(list.length)}</div>
           <ul className="flex flex-col gap-3">
             {list.map((h) => {
-              const r = byId.get(h.id)!, done = got.has(norm(h.title));
+              const r = byId.get(h.id)!, done = done_(h);
               return (
                 <li key={h.id} data-testid="hadith-card" className={cn("rounded-[28px] border bg-card p-4 shadow-soft", done && "border-amber-400/70")}>
                   <div className="flex items-start justify-between gap-2">

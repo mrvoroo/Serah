@@ -83,7 +83,7 @@ function boot() {
       return { getMimeType: () => (/^img/.test(id) ? 'image/png' : /^pdf/.test(id) ? 'application/pdf' : 'audio/webm'), setSharing() { shared.push(id); }, getName: () => driveNames[id] || '', setTrashed() { trashed.push(id); }, getParents: () => { let i = 0; return { hasNext: () => i < parents.length, next: () => parents[i++] }; } };
     }, getFolderById: () => ({ createFile: (blob) => { saved.push({ ...(blob && blob._b) }); const fid = 'drv' + (++drv); driveNames[fid] = blob && blob._b ? String(blob._b.name || '') : ''; return { getId: () => fid }; } }), Access: {}, Permission: {} }, Logger: { log() {} }, console: { error() {}, log() {} }
   };
-  const g = new Function(...Object.keys(env), code + '\nreturn { append_, makeToken_, weeklyDigest, JUZ_AMMA, pushTick, vapidJwt_, vapid_, handle_, createSuperAdmin, ensureSheet_, rows_, SCHEMA, hashPin_, VERSION, onTelegram_, BTN, oggOpusToWebm_ };')(...Object.values(env));
+  const g = new Function(...Object.keys(env), code + '\nreturn { append_, makeToken_, weeklyDigest, JUZ_AMMA, pushTick, vapidJwt_, vapid_, handle_, createSuperAdmin, ensureSheet_, rows_, SCHEMA, hashPin_, VERSION, onTelegram_, BTN, oggOpusToWebm_, annRemind_ };')(...Object.values(env));
   return { g, sheets, props, mkSheet, slept: () => slept, tg, saved, fetches, shared, lock, drive: env.DriveApp };
 }
 
@@ -2785,6 +2785,39 @@ test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، �
   assert.ok(t.call('storyDeleteEpisode', { ep_id: e2.ep_id }, sa).ok);
   assert.ok(!t.g.rows_('Messages').some(m => m.title === 'حلقة جديدة: لفّ الدنيا'), 'unstarted ann removed');
   assert.match(ep({ title: 'x', ann: { on: true, audience: ['class'] } }).error, /الفصول/);
+});
+
+test('الإعلان المجدول: تذكير قبله بيوم، وزرار لحلقة معيّنة، وإعادة العرض للكل، وتسميع الحديث من جديد بيحل مكان القديم', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' }), kid = t.login({ user_id: 'S1', pin: '1111' });
+  const s1 = t.call('storySaveSeries', { title: 'حكايات' }, sa).data.series_id;
+  const ep = t.call('storySaveEpisode', { series_id: s1, title: 'ح١', url: 'https://youtu.be/dQw4w9WgXcQ', audience: ['student'] }, sa).data.ep_id;
+  // زرار لحلقة معيّنة
+  const a1 = t.call('sendMessage', { kind: 'ann', audience: 'student', title: 'تصويت', poll: ['يونس', 'يوسف'], cta: 'story:' + ep, push: false }, sa).data.msg_id;
+  assert.strictEqual(t.g.rows_('Messages').find(m => m.msg_id === a1).cta, 'story:' + ep);
+  t.call('sendMessage', { kind: 'ann', audience: 'student', title: 'x', body: 'y', cta: 'story:SEdeadbeef', push: false }, sa);
+  assert.strictEqual(t.g.rows_('Messages').slice(-1)[0].cta, '', 'unknown episode dropped');
+  // مرة واحدة لكل حساب، وإعادة العرض
+  assert.ok(t.call('msgRead', { ids: [a1] }, kid).ok);
+  assert.strictEqual(t.call('inbox', {}, kid).data.anns.find(a => a.msg_id === a1).read, true);
+  assert.match(t.call('annReshow', { msg_id: a1 }, adm).error, /غير موجود/, 'not her announcement');
+  assert.strictEqual(t.call('annReshow', { msg_id: a1 }, sa).data.reset, 1);
+  assert.strictEqual(t.call('inbox', {}, kid).data.anns.find(a => a.msg_id === a1).read, false);
+  // التذكير قبل الميعاد بيوم
+  const at = Date.now() + 864e5 + 3600e3;
+  const a2 = t.call('sendMessage', { kind: 'ann', audience: 'student', title: 'تصويت الأسبوع', poll: ['يونس', 'يوسف'], starts_at: at, push: false }, sa).data.msg_id;
+  t.g.annRemind_(); assert.strictEqual(t.call('staffNotices', {}, sa).data.items.filter(n => n.kind === 'rem').length, 0, 'not yet');
+  const real = Date.now; Date.now = () => real() + 2 * 3600e3;
+  try { t.g.annRemind_(); t.g.annRemind_(); } finally { Date.now = real; }
+  const rem = t.call('staffNotices', {}, sa).data.items.filter(n => n.kind === 'rem');
+  assert.strictEqual(rem.length, 1, 'once'); assert.match(rem[0].text, /بكرا هيطلع التصويت «تصويت الأسبوع»/); assert.strictEqual(rem[0].ref, a2);
+  // تسميع الحديث من جديد
+  const cid = t.g.rows_('Users').find(u => u.user_id === 'S1').class_id;
+  assert.ok(t.call('saveRelease', { kind: 'hadith', item_id: 'h1', classes: [cid] }, adm).ok);
+  const h = { kind: 'hadith', ref: 'h1', title: 'الكلمة', mime: 'audio/webm', data: webm(4000), duration: 10 };
+  const r1 = t.call('submitRecitation', h, kid).data, r2 = t.call('submitRecitation', h, kid).data;
+  const mine = t.call('myRecitations', {}, kid).data.filter(r => r.kind === 'hadith');
+  assert.deepStrictEqual(mine.map(r => r.rec_id), [r2.rec_id], 'replaced'); assert.notStrictEqual(r1.rec_id, r2.rec_id);
 });
 
 for (const [name, fn] of tests) {

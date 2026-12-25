@@ -137,7 +137,7 @@ g.append_('PrayerLog', { key: 'KID1:' + dn(0), user_id: 'KID1', day: dn(0), pray
 g.append_('PrayerLog', { key: 'KID2:' + dn(0), user_id: 'KID2', day: dn(0), prayers: 'fajr,dhuhr', updated_at: now });
 const dTok = login(ACC.dev.name, ACC.dev.pin);
 const say = (p) => { const r = JSON.parse(g.handle_('sendMessage', Object.assign({ push: false }, p), dTok)); if (!r.ok) console.error('demo msg', r.error); };
-say({ kind: 'ann', audience: 'student', title: 'تحدي الأسبوع يا {الاسم} 🌟', body: 'عندك {النجوم} نجمة لحد دلوقتي ما شاء الله!\nتحدي الأسبوع: نحفظ سورة الإخلاص ونقولها ٣ مرات بعد كل صلاة.\nوصوّت معانا: قصة مين نحكيها الأسبوع الجاي؟', skip: 5, pinned: true, poll: ['سيدنا يونس', 'سيدنا يوسف', 'سيدنا موسى'], cta: 'quran', ends_at: Date.now() + 7 * 864e5 });
+say({ kind: 'ann', audience: 'student', title: 'تحدي الأسبوع يا {الاسم} 🌟', body: 'عندك {النجوم} نجمة لحد دلوقتي ما شاء الله!\nتحدي الأسبوع: نحفظ سورة الإخلاص ونقولها ٣ مرات بعد كل صلاة.', skip: 5, pinned: true, cta: 'quran', ends_at: Date.now() + 7 * 864e5 }); // التصويت: المطوّر بيعمله بنفسه من «رسالة أو إعلان»
 say({ kind: 'ann', audience: 'all', title: 'أهلًا بيكم في لوحة الإعلانات 📢', body: 'هنا هتلاقوا كل الإعلانات والفيديوهات والملفات. لو فيه لينك يوتيوب أو درايف هيشتغل جوه المنصة على طول.', skip: 3, ends_at: Date.now() + 30 * 864e5 });
 say({ kind: 'msg', audience: 'class', class_id: 'C1', body: 'السلام عليكم يا {الاسم} 🌙 صليت {صلوات_اليوم} صلوات النهارده، وبقالك {أيام_المواظبة} أيام مواظب على الخمس. ربنا يثبتك!\nموقعنا: https://imuntaha.com' });
 

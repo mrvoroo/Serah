@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { BellRing, Eye, Loader2, Pin, PinOff, Plus, Send, Square, Trash2, X } from "lucide-react";
+import { BellRing, Eye, Loader2, Pin, PinOff, Plus, RotateCcw, Send, Square, Trash2, X } from "lucide-react";
+import type { StoriesAdmin } from "@/lib/stories";
 import { api, session } from "@/lib/api";
 import { useApi, invalidate } from "@/hooks/use-api";
 import { safeUrl } from "@/lib/links";
@@ -70,6 +71,8 @@ export default function SendMessage() {
   const bodyRef = useRef<HTMLTextAreaElement>(null), titleRef = useRef<HTMLInputElement>(null);
   const kids = useApi<{ user_id: string; name: string }[]>("students", cp, { enabled: aud === "user" && scope.ready });
   const sent = useApi<Sent[]>("sentMessages");
+  const dev = session.user()?.role === "superadmin";
+  const st = useApi<StoriesAdmin>("storiesAdmin", {}, { enabled: dev });
   const auds: Aud[] = sa ? ["all", "student", "teacher", "parent", "class", "user"] : ["class", "user"];
   const ann = kind === "ann";
   const linkOk = !link.trim() || !!safeUrl(link.trim());
@@ -161,6 +164,9 @@ export default function SendMessage() {
           <select id="ann-cta" value={cta} onChange={(e) => setCta(e.target.value)} className="h-11 rounded-xl border bg-background px-3 text-base">
             <option value="">من غير زرار</option>
             {Object.entries(CTA).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            {!!st.data?.episodes.length && <optgroup label="حلقة معيّنة من القصص">
+              {st.data.series.flatMap((s) => s.episodes.map((id) => st.data!.episodes.find((e) => e.ep_id === id)).filter((e): e is NonNullable<typeof e> => !!e).map((e) => <option key={e.ep_id} value={`story:${e.ep_id}`}>🎬 {s.title}: {e.title}</option>))}
+            </optgroup>}
           </select>
         </>}
 
@@ -169,6 +175,7 @@ export default function SendMessage() {
         {later && <>
           <Input type="datetime-local" aria-label="ميعاد الإرسال" value={at} onChange={(e) => setAt(e.target.value)} className="h-12 rounded-xl text-base" />
           <PrayerSlots onPick={setAt} />
+          {ann && <p className="text-xs leading-6 text-muted-foreground">⏰ لو الميعاد بعد أكتر من يوم، هيوصلك تذكير في الجرس 🔔 قبلها بيوم علشان تراجعه.</p>}
         </>}
         <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="size-5" /> إشعار على الموبايل كمان</label>
         <div className="flex flex-wrap gap-2">
@@ -247,6 +254,7 @@ function SentList({ sent, loading, reload }: { sent?: Sent[]; loading: boolean; 
                   <div className="flex flex-wrap gap-1.5">
                     {!m.scheduled && m.seen < m.total && <Button size="lg" variant="secondary" onClick={() => act("msgRemind", { msg_id: m.msg_id }, "")}><BellRing /> ذكّر اللي ما شافوهاش</Button>}
                     {m.kind === "ann" && m.active && <Button size="lg" variant="secondary" onClick={() => act("annSet", { msg_id: m.msg_id, pinned: !m.pinned }, m.pinned ? "اتشال التثبيت" : "اتثبّت فوق")}>{m.pinned ? <PinOff /> : <Pin />} {m.pinned ? "شيل التثبيت" : "ثبّت"}</Button>}
+                    {m.kind === "ann" && m.active && <Button size="lg" variant="secondary" onClick={() => { if (window.confirm("يظهر الإعلان تاني على الشاشة لكل اللي يخصهم (مرة واحدة)، ومعاه إشعار؟")) void act("annReshow", { msg_id: m.msg_id, push: true }, "الإعلان هيظهر تاني للكل"); }}><RotateCcw /> اعرضه تاني للكل</Button>}
                     {m.kind === "ann" && m.active && <Button size="lg" variant="secondary" onClick={() => act("annSet", { msg_id: m.msg_id, end: true }, "الإعلان خلص")}><Square /> أنهِ الإعلان</Button>}
                     <Button size="lg" variant="ghost" className="text-destructive" onClick={() => setDel(m)}><Trash2 /> امسح</Button>
                   </div>

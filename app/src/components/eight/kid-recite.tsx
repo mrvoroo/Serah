@@ -159,15 +159,19 @@ export function HadithRecorder({ id, title, mine, onSent }: { id: string; title:
     const r = await send({ kind: "hadith", ref: id, title });
     if (r) { toast.success(`${g("أرسلت", "أرسلتِ")} تسميع الحديث للمعلمة 🎙️`); setOpen(false); onSent(); }
   };
+  const pending = last?.status === "pending", reviewed = last?.status === "reviewed";
   return (
     <div className="mt-3 flex flex-col gap-2" data-testid="hadith-rec">
-      {last && (
-        <p className={cn("rounded-2xl p-3 text-sm leading-7", last.status === "reviewed" ? "bg-emerald-500/10" : "bg-secondary")}>
-          🎙️ {last.status === "reviewed" ? <>المعلمة سمعت تسميعك {"⭐".repeat(last.rating)}{last.note && <> — {last.note}</>}</> : "تسميعك ينتظر المعلمة"}
-        </p>
+      {reviewed && !open && (
+        <p className="rounded-2xl bg-emerald-500/10 p-3 text-sm leading-7">🎙️ المعلمة سمعت تسميعك {"⭐".repeat(last.rating)}{last.note && <> — {last.note}</>}</p>
       )}
       {!open ? (
-        <Button variant="gold" size="lg2" className="self-start" onClick={() => setOpen(true)}><Mic /> {g("سمّع الحديث للمعلمة", "سمّعي الحديث للمعلمة")}</Button>
+        pending ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span role="status" data-testid="hadith-pending" className="flex h-12 items-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-400/15 px-4 font-bold text-amber-800 dark:text-amber-200">⏳ تسميعك ينتظر المعلمة</span>
+            <Button variant="secondary" size="lg2" onClick={() => setOpen(true)}><Mic /> {g("سجّل تاني", "سجّلي تاني")}</Button>
+          </div>
+        ) : <Button variant="gold" size="lg2" className="self-start" onClick={() => setOpen(true)}><Mic /> {reviewed ? g("سمّعه تاني", "سمّعيه تاني") : g("سمّع الحديث للمعلمة", "سمّعي الحديث للمعلمة")}</Button>
       ) : state === "recording" ? (
         <div className="flex items-center gap-3">
           <span role="status" className="flex items-center gap-2 font-heading text-lg font-extrabold text-destructive"><span className="size-3 animate-pulse rounded-full bg-destructive" /> {mmss(sec)} / {mmss(max)}</span>
@@ -180,6 +184,7 @@ export function HadithRecorder({ id, title, mine, onSent }: { id: string; title:
             <Button variant="hero" size="lg2" disabled={state === "sending"} onClick={() => void go()}>{state === "sending" ? <Loader2 className="animate-spin" /> : <Send />} {g("ابعت للمعلمة", "ابعتي للمعلمة")}</Button>
             <Button variant="secondary" size="lg2" disabled={state === "sending"} onClick={() => void start()}><Mic /> {g("سجّل تاني", "سجّلي تاني")}</Button>
           </div>
+          {pending && <p className="text-xs text-muted-foreground">التسجيل الجديد هيتبعت مكان اللي قبله.</p>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">

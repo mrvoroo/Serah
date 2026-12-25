@@ -46,6 +46,8 @@ export function AnnGate() {
     shown.add(next.msg_id);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- إعلان جديد وصل من التحديث
     setCur(next); setLeft(Math.max(0, Number(next.skip) || 0));
+    // بيتحسب «شافه» أول ما يظهر، فما يرجعش يظهر تاني حتى لو قفل الصفحة من غير «تخطي»
+    void markRead([next.msg_id]);
   }, [data, path, cur]);
   useEffect(() => {
     if (!cur) return;

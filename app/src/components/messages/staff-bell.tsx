@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // جرس الكادر: «زيد رفع تلاوة…»، «حبيبة سمّعت حديث…»، «أ. فلانة بعتت اقتراح…»
 // بيتحدّث كل دقيقة (وفورًا لما المعلمة ترجع للتاب)، والسيرفر يرد «مفيش جديد» من غير ما يقرا الجداول.
 // إشعارات فصل المعلمة الأدمن نفسها بحواف دهبي علشان تميّزها وسط باقي الفصول.
-export type StaffNotice = { sn_id: string; kind: "rec" | "sug"; text: string; url: string; ref: string; at: string; read: boolean; name: string; avatar: string; gender: "m" | "f"; role: string; class_id: string; class_name: string; own: boolean };
+export type StaffNotice = { sn_id: string; kind: "rec" | "sug" | "rem"; text: string; url: string; ref: string; at: string; read: boolean; name: string; avatar: string; gender: "m" | "f"; role: string; class_id: string; class_name: string; own: boolean };
 type Data = { unread: number; items: StaffNotice[] };
 
 let store: { data: Data | null } = { data: null };
@@ -90,9 +90,9 @@ export function StaffBell({ className }: { className?: string }) {
                       !x.read && !x.own && "bg-primary/5")}>
                     {x.role === "student" ? <KidAvatar value={x.avatar} size={36} /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary">{x.kind === "sug" ? <Lightbulb className="size-4" /> : <Mic className="size-4" />}</span>}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm leading-6"><b>{x.name || (x.kind === "rec" ? "طفل" : "حساب محذوف")}</b> {x.text}</span>
+                      <span className="block text-sm leading-6"><b>{x.kind === "rem" ? "⏰ تذكير:" : x.name || (x.kind === "rec" ? "طفل" : "حساب محذوف")}</b> {x.text}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
-                        <span>{x.kind === "rec" ? "🎙️" : "💡"} {when(x.at)}</span>
+                        <span>{x.kind === "rec" ? "🎙️" : x.kind === "rem" ? "⏰" : "💡"} {when(x.at)}</span>
                         {x.class_name && <span className={cn(x.own && "font-bold text-amber-600 dark:text-amber-300")}>{x.own ? "⭐ فصلك" : x.class_name}</span>}
                       </span>
                     </span>

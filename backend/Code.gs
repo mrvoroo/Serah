@@ -3612,10 +3612,13 @@ Object.assign(ACTIONS, {
     if (bytes.length > REC_MAX_BYTES) throw new Error('التسجيل أطول من المسموح — دقيقتان على الأكثر');
     if (!audioMagic_(bytes)) throw new Error('الملف ليس تسجيلًا صوتيًا');
     const out = withLock_(() => {
-      if (rows_('Recitations').filter(r => r.user_id === me.user_id && r.status === 'pending').length >= REC_PENDING) throw new Error('عندك ٣ تسجيلات تنتظر المعلمة — بعد ما تسمعها تقدر ترسل غيرها');
+      // تسجيل الحديث من جديد بيحل مكان تسجيله اللي لسه مستني المعلمة
+      const old = isH ? rows_('Recitations').find(r => r.user_id === me.user_id && r.status === 'pending' && String(r.kind) === 'hadith' && String(r.ref) === ref) : null;
+      if (rows_('Recitations').filter(r => r.user_id === me.user_id && r.status === 'pending' && (!old || r.rec_id !== old.rec_id)).length >= REC_PENDING) throw new Error('عندك ٣ تسجيلات تنتظر المعلمة — بعد ما تسمعها تقدر ترسل غيرها');
       rate_('rec:' + me.user_id, REC_DAY, 86400); // الحد اليومي يُحسب على التسجيلات المقبولة فقط
       const folder = DriveApp.getFolderById(prop_('FOLDER_audio'));
       const f = folder.createFile(Utilities.newBlob(bytes, mime, (isH ? 'hadith-' + me.user_id + '-' + ref : 'tilawa-' + me.user_id + '-' + s[0]) + '-' + Date.now() + '.' + REC_MIME[mime]));
+      if (old) { remove_('Recitations', 'rec_id', old.rec_id); try { DriveApp.getFileById(String(old.file_id)).setTrashed(true); } catch (e) { console.error(e); } }
       const row = append_('Recitations', { rec_id: id_('R'), user_id: me.user_id, class_id: me.class_id, surah: s[0], file_id: f.getId(), mime, duration_sec: dur,
         status: 'pending', rating: '', note: '', reviewed_by: '', reviewed_at: '', created_at: now_(), kind: isH ? 'hadith' : 'surah', ref, title });
       return recOut_(row);
@@ -4108,6 +4111,7 @@ Object.assign(ACTIONS, {
 Object.assign(POLICY, {
   sendMessage: { min: 'admin', write: 1, audit: 1 }, sentMessages: { min: 'admin' }, msgPreview: { min: 'admin' },
   msgRemind: { min: 'admin', write: 1 }, msgDelete: { min: 'admin', write: 1, audit: 1 }, annSet: { min: 'admin', write: 1, audit: 1 },
+  annReshow: { min: 'admin', write: 1, audit: 1 },
   inbox: { min: 'student', parent: 1 }, msgRead: { min: 'student', write: 1, parent: 1 }, annBoard: { min: 'student', parent: 1 },
   msgReact: { min: 'student', write: 1, parent: 1 }, msgVote: { min: 'student', write: 1, parent: 1 },
   suggestReply: { min: 'admin', write: 1, audit: 1 }, mySuggestions: { min: 'student' },
@@ -4190,13 +4194,30 @@ function pushText_(s) { return String(s).replace(MSG_VAR_RE, '').replace(/\s+/g,
 function msgVer_() {
   const c = CacheService.getScriptCache();
   const nx = Number(prop_('MSG_NEXT') || 0);
-  if (nx && Date.now() >= nx) { bumpMsgVer_(); const e = msgNextEdge_(); if (e) props_().setProperty('MSG_NEXT', String(e)); else props_().deleteProperty('MSG_NEXT'); }
+  if (nx && Date.now() >= nx) { annRemind_(); bumpMsgVer_(); const e = msgNextEdge_(); if (e) props_().setProperty('MSG_NEXT', String(e)); else props_().deleteProperty('MSG_NEXT'); }
   let v = c.get('msgver'); if (!v) { v = String(Date.now()); c.put('msgver', v, 21600); } return v;
+}
+// تذكير قبل الإعلان/التصويت المجدول بيوم: في جرس اللي عمله والمطوّر، وإشعار على الموبايل (لو اتعمل قبل ميعاده بيوم على الأقل)
+function annRemAt_(m) { const t = Number(m.starts_at) || 0; return m.kind === 'ann' && t && sinceMs_(m.at) <= t - 864e5 ? t - 864e5 : 0; }
+function annRemind_() {
+  try {
+    const now = Date.now(), done = JSON.parse(prop_('ANN_REM') || '[]');
+    const due = rows_('Messages').filter(m => { const r = annRemAt_(m); return r && r <= now && Number(m.starts_at) > now && done.indexOf(m.msg_id) < 0; });
+    if (!due.length) return;
+    props_().setProperty('ANN_REM', JSON.stringify(done.concat(due.map(m => m.msg_id)).slice(-200)));
+    const devs = rows_('Users').filter(u => !inactive_(u) && u.role === 'superadmin').map(u => u.user_id);
+    due.forEach(m => {
+      const to = devs.concat(m.by).filter((x, i, l) => x && l.indexOf(x) === i), text = 'بكرا هيطلع ' + (String(m.poll || '') ? 'التصويت' : 'الإعلان') + ' «' + String(m.title).slice(0, 60) + '» — راجعه لو محتاج تعديل';
+      withLock_(() => to.forEach(uid => append_('StaffNotices', { sn_id: id_('SN'), user_id: uid, kind: 'rem', actor_id: '', class_id: '', text, url: '/teacher/send-message/', ref: m.msg_id, at: now_(), read: false })));
+      to.forEach(snBump_);
+      pushUsers_(to, { kind: 'review', title: '⏰ ' + text.slice(0, 70), body: 'اضغط وراجع الإعلانات المجدولة', url: '/teacher/send-message/' });
+    });
+  } catch (e) { console.error(e); }
 }
 function bumpMsgVer_() { CacheService.getScriptCache().put('msgver', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); }
 function msgNextEdge_() {
   const now = Date.now(); let nx = 0;
-  rows_('Messages').forEach(m => [Number(m.starts_at), Number(m.ends_at)].forEach(t => { if (t > now && (!nx || t < nx)) nx = t; }));
+  rows_('Messages').forEach(m => [Number(m.starts_at), Number(m.ends_at), annRemAt_(m)].forEach(t => { if (t > now && (!nx || t < nx)) nx = t; }));
   return nx;
 }
 function msgWake_(t) { t = Number(t) || 0; if (!t || t <= Date.now()) return; const cur = Number(prop_('MSG_NEXT') || 0); if (!cur || t < cur) props_().setProperty('MSG_NEXT', String(t)); }
@@ -4352,7 +4373,7 @@ Object.assign(ACTIONS, {
       if (opts.length < 2 || opts.length > 4) throw new Error('التصويت من ٢ لـ ٤ اختيارات');
       poll = JSON.stringify({ options: opts });
     }
-    const cta = kind === 'ann' && ANN_CTA.indexOf(String(p.cta || '')) >= 0 ? String(p.cta) : '';
+    const cq = String(p.cta || ''), cta = kind !== 'ann' ? '' : ANN_CTA.indexOf(cq) >= 0 ? cq : /^story:SE[0-9a-f]{8}$/.test(cq) && rows_('StoryEpisodes').some(e => 'story:' + e.ep_id === cq) ? cq : '';
     const skip = kind === 'ann' ? (ANN_SKIP.indexOf(Number(p.skip)) >= 0 ? Number(p.skip) : 5) : 0;
     if (!STORY_ANN_INTERNAL) rate_('msg:' + me.user_id, 30, 3600);
     const hasVoice = !!(p.voice && p.voice.data);
@@ -4364,7 +4385,7 @@ Object.assign(ACTIONS, {
       m = append_('Messages', { msg_id: id_('M'), kind, audience: aud, class_id, user_id, body, popup: p.popup !== false, by: me.user_id, at: now_(), ref: '',
         title, link, skip, starts_at: starts || '', ends_at: ends || '', pinned: kind === 'ann' && p.pinned === true, poll, cta, audio, pushed: starts && push ? 'wait' : '' });
     } catch (e) { if (audio) { try { DriveApp.getFileById(audio).setTrashed(true); } catch (x) {} } throw e; }
-    bumpMsgVer_(); msgWake_(starts); msgWake_(ends);
+    bumpMsgVer_(); msgWake_(starts); msgWake_(ends); msgWake_(annRemAt_(m));
     const to = users.filter(u => msgFor_(m, u) && u.user_id !== me.user_id);
     if (push && starts) pushWakeAt_(Math.ceil(starts / 1000));
     if (push && !starts && to.length) pushUsers_(to.map(u => u.user_id), msgPushItem_(m, me.user_id));
@@ -4425,6 +4446,23 @@ Object.assign(ACTIONS, {
     const ctx = msgCtx_();
     const u = ctx.users().find(x => x.user_id === me.user_id) || { user_id: me.user_id, role: me.role, class_id: me.class_id, name: '' };
     return annsFor_(u, rows_('Messages'), ctx, { own: RANK[me.role] >= RANK.admin });
+  },
+
+  // يعرض الإعلان تاني للكل (كأنه جديد): بنمسح مين شافه، فيظهر على الشاشة مرة واحدة تانية لكل حساب
+  annReshow: (p, me) => {
+    const m = rows_('Messages').find(x => x.msg_id === String(p.msg_id || ''));
+    if (!m || m.kind !== 'ann' || (me.role !== 'superadmin' && m.by !== me.user_id)) throw new Error('الإعلان غير موجود');
+    if (!annActive_(m, Date.now())) throw new Error('الإعلان خلص أو لسه ما بدأش');
+    rate_('ars:' + me.user_id, 20, 3600);
+    let n = 0;
+    withLock_(() => {
+      const sh = ss_().getSheetByName('MsgReads'); if (!sh) return;
+      const v = sh.getDataRange().getValues(), mi = v[0].indexOf('msg_id');
+      for (let i = v.length - 1; i >= 1; i--) if (String(v[i][mi]) === m.msg_id) { sh.deleteRow(i + 1); n++; }
+    });
+    bumpMsgVer_();
+    if (p.push === true) { const users = rows_('Users').filter(u => !inactive_(u) && msgFor_(m, u) && u.user_id !== me.user_id); if (users.length) pushUsers_(users.map(u => u.user_id), msgPushItem_(m, me.user_id)); }
+    return { reset: n };
   },
 
   msgRead: (p, me) => {
