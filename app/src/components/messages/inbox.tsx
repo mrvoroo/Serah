@@ -35,11 +35,20 @@ export async function refreshInbox(force = false) {
     if (d?.ver) ver = d.ver;
     if (!d?.same) store = { data: d && Array.isArray(d.messages) ? d : { unread: 0, messages: [] }, loading: false };
     else store = { ...store, loading: false, failed: false };
+    edgeTimer();
   }
   catch { store = { ...store, loading: false, failed: true }; }
   finally { inflight = false; emit(); }
 }
 const onVisible = () => { if (!document.hidden) refreshInbox(); };
+// إعلان «قريبًا» بيخلص في ميعاد نزول الحلقة: نسأل السيرفر بعد الميعاد بثانيتين علشان إعلان «الحلقة نزلت» يظهر على طول
+let edge = 0;
+function edgeTimer() {
+  if (typeof window === "undefined") return;
+  window.clearTimeout(edge);
+  const now = Date.now(), next = Math.min(...(store.data?.anns ?? []).map((a) => Number(a.ends_at) || 0).filter((t) => t > now && t - now < 864e5));
+  if (Number.isFinite(next)) edge = window.setTimeout(() => { void refreshInbox(true); window.setTimeout(() => void refreshInbox(true), 8_000); }, next - now + 2_000);
+}
 function schedule() {
   window.clearInterval(timer);
   timer = window.setInterval(refreshInbox, fast > 0 ? 15_000 : 60_000);

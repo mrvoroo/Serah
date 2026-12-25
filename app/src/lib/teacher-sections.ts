@@ -19,6 +19,7 @@ export const SECTIONS: Section[] = [
       { href: "/teacher/homework/", label: "الواجبات", hint: "واجبات ومتابعة التسليم", icon: "memo" },
       { href: "/kid/journey/", label: "رحلة الأنبياء", hint: "شوفي الرحلة زي الطفل بالظبط", icon: "rocket" },
       { href: "/teacher/journey/", label: "إدارة الرحلة", hint: "إظهار وترتيب الأنبياء", icon: "gear", min: "admin" },
+      { href: "/teacher/stories/", label: "القصص", hint: "إدارة المسلسلات والحلقات والمواعيد والإعلانات", icon: "books", min: "superadmin" },
       { href: "/teacher/learn-manage/", label: "إدارة فيديوهات الشرح", hint: "إضافة فيديوهات وأقسام، والرد على التعليقات", icon: "gear", min: "superadmin" },
     ],
   },
@@ -28,7 +29,7 @@ export const SECTIONS: Section[] = [
     items: [
       { href: "/teacher/students/", label: "الطلاب", hint: "إضافة طفل، وأولياء الأمور، والنجوم", icon: "students" },
       { href: "/teacher/hifz/", label: "حفظ الطلاب", hint: "متابعة حفظ القرآن", icon: "books" },
-      { href: "/teacher/recitations/", label: "تلاوات الأطفال", hint: "اسمعي تلاوات الأطفال وقيّميها", icon: "speech" },
+      { href: "/teacher/recitations/", label: "تلاوات الأطفال", hint: "اسمعي تلاوات الأطفال وتسميع الأحاديث وقيّميها", icon: "speech" },
       { href: "/teacher/challenges/", label: "تحديات المواسم", hint: "تحديات رمضان والمواسم", icon: "trophy" },
       { href: "/teacher/stars/", label: "مصادر النجوم", hint: "كل طفل خد نجومه منين بالظبط", icon: "glowing-star" },
       { href: "/teacher/suggestions/", label: "الاقتراحات", hint: "أفكار الأطفال، والرد عليها", icon: "bulb" },

@@ -5,9 +5,11 @@ import { SECTIONS, canSee } from "@/lib/teacher-sections";
 // أقسام الرئيسية لكل نوع حساب، وترتيبها. الترتيب المكتوب هنا هو الأصلي، والمطوّر يغيّره لكل نوع من «ترتيب الأقسام»
 export type Tile = { href: string; label: string; icon: Icon3DName; tone: string };
 const LEARN_TONE = "from-[#0EA5E9] to-[#4338CA]";
+const STORY_TONE = "from-[#F59E0B] to-[#7C2D12]";
 
 export const KID_TILES: Tile[] = [
   { href: "/kid/learn/", label: "تعلّم المنصة", icon: "cap", tone: LEARN_TONE },
+  { href: "/kid/stories/", label: "القصص", icon: "books", tone: STORY_TONE },
   { href: "/kid/journey/", label: "رحلة الأنبياء", icon: "rocket", tone: "from-[#7B5CFF] to-[#4B2FD1]" },
   { href: "/kid/live/", label: "المحاضرة المباشرة", icon: "mic", tone: "from-[#E5484D] to-[#B4237A]" },
   { href: "/kid/lectures/", label: "المحاضرات", icon: "headphone", tone: "from-[#2FB5A3] to-[#167A6E]" },
@@ -27,6 +29,7 @@ export const KID_TILES: Tile[] = [
 ];
 export const PARENT_TILES: Tile[] = [
   { href: "/parent/learn/", label: "تعلّم المنصة", icon: "cap", tone: LEARN_TONE },
+  { href: "/parent/stories/", label: "القصص", icon: "books", tone: STORY_TONE },
   { href: "/parent/prayer/", label: "جدول صلاتي", icon: "mosque", tone: "from-[#1E8C72] to-[#0B4A3E]" },
   { href: "/parent/azkar/", label: "أذكار الصباح والمساء", icon: "sun", tone: "from-[#F59E0B] to-[#C2410C]" },
   { href: "/parent/quran/", label: "القرآن الكريم", icon: "open-book", tone: "from-[#1FA37F] to-[#0E6B52]" },
@@ -36,6 +39,7 @@ export const PARENT_TILES: Tile[] = [
 // رئيسية المعلمة: «تعلّم المنصة» والأقسام الثلاثة
 export const TEACHER_CARDS = [
   { id: "learn", href: "/teacher/learn/", title: "تعلّم المنصة", hint: "فيديوهات تشرح كل حاجة خطوة بخطوة", icon: "cap" as Icon3DName, tone: LEARN_TONE },
+  { id: "stories", href: "/teacher/stories/", title: "القصص", hint: "حكايات وأفلام المنتهى لكل العيلة", icon: "books" as Icon3DName, tone: STORY_TONE },
   ...SECTIONS.map(({ id, href, title, hint, icon, tone }) => ({ id: id as string, href, title, hint, icon, tone })),
 ];
 

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Megaphone, Pin } from "lucide-react";
 import { useApi, invalidate } from "@/hooks/use-api";
-import { markRead, useInbox, type Ann } from "@/components/messages/inbox";
+import { markRead, refreshInbox, useInbox, type Ann } from "@/components/messages/inbox";
+import { Countdown } from "@/components/stories/countdown";
 import { LoadFailed } from "@/components/messages/load-failed";
 import { CtaButton, LinkEmbed, PollBox, QuickReplies, RichText, VoiceNote } from "@/components/messages/rich";
 import { Icon3D } from "@/components/icon3d";
@@ -25,9 +26,16 @@ function AnnBody({ a, autoload, onCta }: { a: Ann; autoload?: boolean; onCta?: (
     <div className="flex flex-col gap-3">
       {a.body && <RichText text={a.body} className="text-base leading-8" />}
       {a.link && <LinkEmbed href={a.link} autoload={autoload} />}
+      {/* إعلان «قريبًا» بتاع حلقة: عدّاد لحد ما تنزل، وبعدها يختفي والإعلان بالحلقة نفسها يظهر */}
+      {a.ref === "cd" && a.ends_at > 0 && (
+        <div className="flex flex-col items-center gap-2 rounded-[24px] bg-gradient-to-b from-[#7C2D12] to-[#3A1406] p-4 text-white" data-testid="ann-countdown">
+          <p className="font-heading text-lg font-extrabold">🎬 الحلقة بتنزل بعد</p>
+          <Countdown to={a.ends_at} size="lg" onDone={() => { invalidate("annBoard"); void refreshInbox(true); }} />
+        </div>
+      )}
       {a.audio && <VoiceNote id={a.audio} />}
       {a.poll && <PollBox msgId={a.msg_id} poll={a.poll} onDone={() => invalidate("annBoard")} />}
-      {a.cta && <CtaButton cta={a.cta} onGo={onCta} />}
+      {a.cta && <CtaButton cta={a.ref === "cd" ? "stories" : a.cta} onGo={onCta} />}
     </div>
   );
 }
@@ -39,6 +47,15 @@ export function AnnGate() {
   const [cur, setCur] = useState<Ann | null>(null);
   const [left, setLeft] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  // إعلان «قريبًا» مفتوح والحلقة نزلت: يتبدّل لوحده بإعلان الحلقة نفسها
+  useEffect(() => {
+    if (!cur || cur.ref !== "cd" || Date.now() < cur.ends_at) return;
+    const live = (data?.anns ?? []).find((a) => a.cta === cur.cta && a.ref !== "cd" && !a.read && !shown.has(a.msg_id));
+    if (!live) return;
+    shown.add(live.msg_id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- الحلقة نزلت
+    setCur(live); setLeft(0); void markRead([live.msg_id]);
+  }, [data, cur]);
   useEffect(() => {
     if (cur || QUIET.test(path)) return;
     const next = (data?.anns ?? []).find((a) => !a.read && !shown.has(a.msg_id));
@@ -46,6 +63,8 @@ export function AnnGate() {
     shown.add(next.msg_id);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- إعلان جديد وصل من التحديث
     setCur(next); setLeft(Math.max(0, Number(next.skip) || 0));
+    // بيتحسب «شافه» أول ما يظهر، فما يرجعش يظهر تاني حتى لو قفل الصفحة من غير «تخطي»
+    void markRead([next.msg_id]);
   }, [data, path, cur]);
   useEffect(() => {
     if (!cur) return;

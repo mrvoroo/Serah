@@ -165,14 +165,19 @@ export const CTA: Record<string, { label: string; kid: string; staff?: string; p
   duas: { label: "الأدعية 🤲", kid: "/kid/duas/" },
   hadith: { label: "الأحاديث 📜", kid: "/kid/hadith/" },
   lectures: { label: "المحاضرات 🎧", kid: "/kid/lectures/" },
+  stories: { label: "القصص 🎬", kid: "/kid/stories/", staff: "/teacher/stories/", parent: "/parent/stories/" },
 };
 export function ctaHref(key: string): string {
-  const c = CTA[key]; if (!c) return "";
+  const ep = /^story:(SE[0-9a-f]{8})$/.exec(key || "");
+  const c = CTA[ep ? "stories" : key]; if (!c) return "";
+  if (ep) { const r = session.user()?.role, base = r === "student" ? c.kid : r === "parent" ? c.parent ?? "" : c.staff ?? ""; return base ? `${base}?e=${ep[1]}` : ""; }
   const r = session.user()?.role;
   return r === "student" ? c.kid : r === "parent" ? c.parent ?? "" : c.staff ?? "";
 }
 export function CtaButton({ cta, onGo }: { cta: string; onGo?: () => void }) {
   const href = ctaHref(cta);
   if (!href) return null;
-  return <Link href={href} onClick={onGo} className={cn(buttonVariants({ variant: "hero", size: "lg2" }), "w-full")}>{CTA[cta].label}</Link>;
+  const story = cta.startsWith("story:") || cta === "stories";
+  // القصص: نجيب القايمة من جديد علشان الحلقة اللي نزلت دلوقتي تظهر على طول
+  return <Link href={href} onClick={() => { if (story) window.dispatchEvent(new Event("serah-stories")); onGo?.(); }} className={cn(buttonVariants({ variant: "hero", size: "lg2" }), "w-full")}>{cta.startsWith("story:") ? "اتفرج على الحلقة 🎬" : CTA[cta].label}</Link>;
 }

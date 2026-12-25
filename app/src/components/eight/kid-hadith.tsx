@@ -5,9 +5,12 @@ import { Icon3D } from "@/components/icon3d";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useApi } from "@/hooks/use-api";
 import { g } from "@/lib/kid-text";
-import { HADITH_ORDER, ar, hadithById, type Achievement, type ItemRelease } from "@/lib/eight";
+import { HADITH_ORDER, ar, hadithById, type Achievement, type ItemRelease, type Recitation } from "@/lib/eight";
 import { ReleaseAttachment } from "@/components/eight/kid-duas";
 import { cn } from "@/lib/utils";
+import { session } from "@/lib/api";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { HadithRecorder } from "@/components/eight/kid-recite";
 
 const norm = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
 
@@ -15,11 +18,17 @@ const norm = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").re
 export function KidHadith() {
   const { data, loading, error, reload } = useApi<ItemRelease[]>("kidReleases", { kind: "hadith" });
   const ach = useApi<Achievement[]>("myAchievements");
+  const hydrated = useHydrated(), kid = hydrated && session.user()?.role === "student";
+  const recs = useApi<Recitation[]>("myRecitations", {}, { enabled: kid });
+  const mine = Array.isArray(recs.data) ? recs.data : [];
   const rel = Array.isArray(data) ? data : [];
   const byId = new Map(rel.map((r) => [r.zikr_id, r]));
   const list = HADITH_ORDER.map(hadithById).filter((h): h is NonNullable<typeof h> => !!h && byId.has(h.id));
   const got = new Set((Array.isArray(ach.data) ? ach.data : []).filter((a) => a.kind === "hadith").map((a) => norm(a.title)));
-  const memorized = list.filter((h) => got.has(norm(h.title))).length;
+  // «حفظته»: المعلمة سجّلت إنه حفظه، أو سمعت تسميعه
+  const heard = new Set(mine.filter((r) => r.kind === "hadith" && r.status === "reviewed").map((r) => r.ref));
+  const done_ = (h: { id: string; title: string }) => got.has(norm(h.title)) || heard.has(h.id);
+  const memorized = list.filter(done_).length;
 
   return (
     <section aria-labelledby="kh-title" className="flex flex-col gap-4">
@@ -47,7 +56,7 @@ export function KidHadith() {
           <div role="status" className="flex items-center gap-2 rounded-2xl bg-secondary p-3 text-sm font-bold"><Award className="size-4 text-amber-500" /> {g("حفظت", "حفظتِ")} {ar(memorized)} من {ar(list.length)}</div>
           <ul className="flex flex-col gap-3">
             {list.map((h) => {
-              const r = byId.get(h.id)!, done = got.has(norm(h.title));
+              const r = byId.get(h.id)!, done = done_(h);
               return (
                 <li key={h.id} data-testid="hadith-card" className={cn("rounded-[28px] border bg-card p-4 shadow-soft", done && "border-amber-400/70")}>
                   <div className="flex items-start justify-between gap-2">
@@ -60,6 +69,7 @@ export function KidHadith() {
                   <p className="mt-2 flex gap-2 rounded-2xl bg-emerald-500/10 p-3 text-sm leading-7"><Lightbulb className="mt-1 size-4 shrink-0 text-emerald-600" /> <span><b>نطبّقه إزاي؟</b> {h.apply}</span></p>
                   {r.note && <p className="mt-2 rounded-2xl bg-primary/10 p-3 text-sm leading-7"><b>من المعلمة:</b> {r.note}</p>}
                   <ReleaseAttachment r={r} />
+                  {kid && <HadithRecorder id={h.id} title={h.title} mine={mine} onSent={() => void recs.reload()} />}
                 </li>
               );
             })}

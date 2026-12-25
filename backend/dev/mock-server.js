@@ -63,7 +63,7 @@ function boot() {
       getFolderById: () => ({ createFile: (blob) => { const id = 'rec' + (++fileN); files[id] = { bytes: blob._b, mime: blob._t }; return { getId: () => id }; } }), Access: {}, Permission: {} },
     Logger: { log() {} }, console: { error() {}, log() {} }
   };
-  const g = new Function(...Object.keys(env), code + '\nreturn { handle_, append_, rows_, hashPin_, ensureSheet_, normName_, SCHEMA };')(...Object.values(env));
+  const g = new Function(...Object.keys(env), code + '\nreturn { handle_, append_, rows_, hashPin_, ensureSheet_, normName_, SCHEMA, staffNotify_ };')(...Object.values(env));
   return { g, props, files };
 }
 
@@ -137,7 +137,7 @@ g.append_('PrayerLog', { key: 'KID1:' + dn(0), user_id: 'KID1', day: dn(0), pray
 g.append_('PrayerLog', { key: 'KID2:' + dn(0), user_id: 'KID2', day: dn(0), prayers: 'fajr,dhuhr', updated_at: now });
 const dTok = login(ACC.dev.name, ACC.dev.pin);
 const say = (p) => { const r = JSON.parse(g.handle_('sendMessage', Object.assign({ push: false }, p), dTok)); if (!r.ok) console.error('demo msg', r.error); };
-say({ kind: 'ann', audience: 'student', title: 'تحدي الأسبوع يا {الاسم} 🌟', body: 'عندك {النجوم} نجمة لحد دلوقتي ما شاء الله!\nتحدي الأسبوع: نحفظ سورة الإخلاص ونقولها ٣ مرات بعد كل صلاة.\nوصوّت معانا: قصة مين نحكيها الأسبوع الجاي؟', skip: 5, pinned: true, poll: ['سيدنا يونس', 'سيدنا يوسف', 'سيدنا موسى'], cta: 'quran', ends_at: Date.now() + 7 * 864e5 });
+say({ kind: 'ann', audience: 'student', title: 'تحدي الأسبوع يا {الاسم} 🌟', body: 'عندك {النجوم} نجمة لحد دلوقتي ما شاء الله!\nتحدي الأسبوع: نحفظ سورة الإخلاص ونقولها ٣ مرات بعد كل صلاة.', skip: 5, pinned: true, cta: 'quran', ends_at: Date.now() + 7 * 864e5 }); // التصويت: المطوّر بيعمله بنفسه من «رسالة أو إعلان»
 say({ kind: 'ann', audience: 'all', title: 'أهلًا بيكم في لوحة الإعلانات 📢', body: 'هنا هتلاقوا كل الإعلانات والفيديوهات والملفات. لو فيه لينك يوتيوب أو درايف هيشتغل جوه المنصة على طول.', skip: 3, ends_at: Date.now() + 30 * 864e5 });
 say({ kind: 'msg', audience: 'class', class_id: 'C1', body: 'السلام عليكم يا {الاسم} 🌙 صليت {صلوات_اليوم} صلوات النهارده، وبقالك {أيام_المواظبة} أيام مواظب على الخمس. ربنا يثبتك!\nموقعنا: https://imuntaha.com' });
 
@@ -149,6 +149,17 @@ dev('learnSaveVideo', { title: 'فيديو تجريبي: الدخول لأول �
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للكل ٢', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, section_ids: ls });
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للمعلمات بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['teacher'], section_ids: [ls[0]] });
 dev('learnSaveVideo', { title: 'فيديو تجريبي: للأدمن بس', description: '', url: 'https://youtu.be/eRsGyueVLvQ', audience: ['admin'], section_ids: [ls[1]] });
+
+// ===== القصص + جرس الكادر =====
+const hilal = dev('storySaveSeries', { title: 'حكايات قبل الهلال', hint: 'حلقة كل خميس لحد رمضان 🌙' }).series_id;
+dev('storySaveSeries', { title: 'أفلام الأنبياء', hint: 'قصص الأنبياء عليهم السلام' });
+dev('storySaveEpisode', { series_id: hilal, title: 'الجيش اللي وقّفته طيور', description: 'حلقة تجريبية (فيديو للتجربة بس).', url: 'https://youtu.be/aqz-KE-bpKQ', audience: EVERY, ann: { on: false } });
+const thu = (() => { const d = new Date(); d.setUTCHours(17, 0, 0, 0); while (d.getUTCDay() !== 4 || d.getTime() < Date.now() + 3600e3) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })(); // الخميس ٧ مساءً بتوقيت مصر
+dev('storySaveEpisode', { series_id: hilal, title: 'لفّ الدنيا يدوّر على الحق', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, publish_at: thu, ann: { on: true, audience: ['all'], teaser_on: true, teaser: 'https://youtu.be/aqz-KE-bpKQ' } });
+const urow = (id) => g.rows_('Users').find(u => u.user_id === id);
+g.staffNotify_(urow('KID1'), 'rec', 'رفع تلاوة سورة الفاتحة', '/teacher/recitations/', '');
+g.staffNotify_(urow('KID2'), 'sug', 'بعتت اقتراح: عايزين قصة سيدنا يونس', '/teacher/suggestions/', '');
+g.staffNotify_(urow('KID3'), 'rec', 'سمّع حديث «الكلمة الطيبة صدقة»', '/teacher/recitations/', '');
 
 const md = `# حسابات تجريبية (localhost فقط)
 
@@ -171,7 +182,7 @@ const md = `# حسابات تجريبية (localhost فقط)
 - رحلة الأنبياء: ٦ أنبياء ظاهرون، فألعاب الأنبياء: المستوى ١ و٢ متاحان، و٣ مقفول (يحتاج ٧).
 - الأفكار الثمانية: ٣ أدعية وحديثان مفتوحة لفصل البراعم، وحديقة زيد (الناس مثمرة وعليها شهادة)، وحبيبة عندها شهادة «المرحلة الأولى» من الرحلة، وتحدي «ختمة الفصل الصغيرة» (١٢ من ٢٠)، و٣ ملصقات أعمال صالحة لزيد.
 - تسجيل التلاوة يعمل هنا (الصوت محفوظ في الذاكرة فقط) — يحتاج إذن الميكروفون في المتصفح.
-- الإعلانات: «تحدي الأسبوع» للأطفال (فيه تصويت وزرار القرآن، يظهر على الشاشة كلها أول ما زيد أو حبيبة يدخلوا)، و«أهلًا بيكم في لوحة الإعلانات» للكل. ولو النهارده جمعة، نشرة الجمعة بتتعمل لوحدها.
+- الإعلانات: «تحدي الأسبوع» للأطفال (فيه زرار القرآن، والتصويت تعمله بنفسك من «رسالة أو إعلان»، يظهر على الشاشة كلها أول ما زيد أو حبيبة يدخلوا)، و«أهلًا بيكم في لوحة الإعلانات» للكل. ولو النهارده جمعة، نشرة الجمعة بتتعمل لوحدها.
 - رسالة لفصل البراعم فيها لينك وأزرار بيانات (صلوات اليوم وأيام المواظبة). زيد صلّى الخمس النهارده وحبيبة الفجر والظهر (صفحة «صلاة الأطفال»).
 - الرسالة الصوتية بتتسجل وتتسمع هنا عادي (محتاجة إذن الميكروفون).
 - لا يعمل هنا: رفع الملفات للأذكار/المحاضرات (يحتاج جوجل درايف)، والإشعارات الحقيقية على الجوال.

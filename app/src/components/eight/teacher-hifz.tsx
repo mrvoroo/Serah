@@ -142,7 +142,7 @@ export function TeacherRecitations() {
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const del = async (r: Recitation) => {
-    if (!window.confirm(`حذف تلاوة ${r.name} لسورة ${r.surah_name}؟`)) return;
+    if (!window.confirm(`حذف تسجيل ${r.name} (${r.label || r.surah_name})؟`)) return;
     try { await api("deleteRecitation", { rec_id: r.rec_id }); invalidate("recitations"); await reload(); } catch (e) { toast.error((e as Error).message); }
   };
 
@@ -151,7 +151,7 @@ export function TeacherRecitations() {
       <div className="flex items-center gap-3">
         <Icon3D name="mic" size={48} float />
         <div>
-          <h1 className="font-heading text-2xl font-extrabold">تلاوات الأطفال</h1>
+          <h1 className="font-heading text-2xl font-extrabold">تلاوات الأطفال وتسميع الأحاديث</h1>
           <p className="text-sm text-muted-foreground">{pending ? `${ar(pending)} تلاوة تنتظر سماعك` : "اسمعي تلاوات أطفال الفصل وشجّعيهم بتقييم وملاحظة"}. التسجيلات خاصة: لا يسمعها إلا الطفل ومعلمات فصله وولي أمره.</p>
         </div>
       </div>
@@ -162,7 +162,7 @@ export function TeacherRecitations() {
             <li key={r.rec_id} data-testid="rec-row" className={cn("flex flex-col gap-2 rounded-[24px] border bg-card p-4 shadow-soft", r.status === "pending" && "border-amber-400/70")}>
               <div className="flex items-center gap-2">
                 <KidAvatar value={r.avatar} size={32} />
-                <div className="min-w-0 flex-1"><p className="truncate font-bold">{r.name} — سورة {r.surah_name}</p><p className="text-xs text-muted-foreground">{fmtDate(r.created_at)}</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate font-bold">{r.name} — {r.label || `سورة ${r.surah_name}`}</p><p className="text-xs text-muted-foreground">{fmtDate(r.created_at)}</p></div>
                 <span className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-bold", r.status === "pending" ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300")}>{r.status === "pending" ? "جديدة" : `${"⭐".repeat(r.rating)} ${RATING[r.rating]}`}</span>
               </div>
               <AudioPlayer id={r.file_id} />
@@ -177,7 +177,7 @@ export function TeacherRecitations() {
       )}
       <Dialog open={!!edit} onOpenChange={(o) => !o && !busy && setEdit(null)}>
         <DialogContent className="rounded-[28px] sm:max-w-sm">
-          <DialogHeader><DialogTitle>{edit?.r.name} — سورة {edit?.r.surah_name}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي ملاحظة لطيفة (تظهر للطفل)</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{edit?.r.name} — {edit?.r.label || `سورة ${edit?.r.surah_name}`}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي ملاحظة لطيفة (تظهر للطفل)</DialogDescription></DialogHeader>
           {edit && (
             <div className="grid gap-3">
               <div className="flex gap-2" role="radiogroup" aria-label="التقييم">
