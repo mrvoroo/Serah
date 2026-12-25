@@ -1,14 +1,15 @@
 "use client";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Play } from "lucide-react";
 import { api } from "@/lib/api";
 import { invalidate, useApi } from "@/hooks/use-api";
 import { g } from "@/lib/kid-text";
-import { coverSrc, countdown, fmtWhen, type StoriesData, type StoryEp, type StorySeries } from "@/lib/stories";
+import { coverSrc, fmtWhen, type StoriesData, type StoryEp, type StorySeries } from "@/lib/stories";
 import { LearnPlayer, Thumb } from "@/components/learn/learn-player";
 import { Icon3D } from "@/components/icon3d";
+import { Countdown } from "@/components/stories/countdown";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -21,26 +22,16 @@ function EpThumb({ e }: { e: StoryEp }) {
 }
 
 // الساعة بتعدّ لوحدها، ولما الميعاد ييجي بنجيب الحلقة على طول
-// skew = ساعة السيرفر ناقص ساعة الجهاز (علشان الجهاز اللي ساعته غلط)، ولو السيرفر لسه ما نزّلهاش نسأل تاني كل ١٥ ثانية
-function useNow(onReach?: number, cb?: () => void, skew = 0) {
-  const [now, setNow] = useState(() => Date.now() + skew);
-  const last = useRef(0);
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now() + skew), 1000); return () => window.clearInterval(t); }, [skew]);
-  useEffect(() => { if (onReach && now >= onReach && now - last.current > 15_000) { last.current = now; cb?.(); } }, [now, onReach, cb]);
-  return now;
-}
 
-function NextCard({ e, onReach, skew = 0 }: { e: StoryEp; onReach: () => void; skew?: number }) {
-  const now = useNow(e.publish_at, onReach, skew);
+function NextCard({ e, onReach, skew = 0, big }: { e: StoryEp; onReach: () => void; skew?: number; big?: boolean }) {
   return (
-    <div data-testid="story-next" className="relative flex h-full flex-col overflow-hidden rounded-[24px] border-2 border-dashed border-amber-400/70 bg-card shadow-soft">
+    <div data-testid="story-next" className={cn("relative flex h-full flex-col overflow-hidden rounded-[24px] border-2 border-amber-400/80 bg-card shadow-soft", big && "sm:col-span-2")}>
       <span className="relative block aspect-video w-full overflow-hidden">
-        <span className="absolute inset-0 blur-md"><EpThumb e={e} /></span>
-        <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
-          <span className="flex flex-col items-center gap-1 text-center">
-            <span className="grid size-12 place-items-center rounded-full bg-white/90 text-[#7C2D12]"><Lock className="size-5" /></span>
-            <span className="text-xs font-bold">الحلقة الجاية بعد</span>
-            <span className="font-heading text-lg font-extrabold" role="timer" aria-live="off">{countdown(e.publish_at - now)}</span>
+        <span className="absolute inset-0 scale-110 blur-md"><EpThumb e={e} /></span>
+        <span className="absolute inset-0 grid place-items-center bg-gradient-to-b from-black/30 via-black/55 to-black/70 text-white">
+          <span className="flex flex-col items-center gap-2 px-2 text-center">
+            <span className="flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-extrabold text-[#7C2D12]"><Lock className="size-3.5" /> الحلقة الجاية بعد</span>
+            <Countdown to={e.publish_at} skew={skew} onDone={onReach} size={big ? "lg" : "sm"} />
           </span>
         </span>
       </span>
@@ -145,7 +136,7 @@ function Inner() {
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {s.episodes.map((e, i) => <EpCard key={e.ep_id} e={e} i={i} href={link(e.ep_id)} />)}
-              {s.next && <NextCard e={s.next} onReach={refresh} skew={skew} />}
+              {s.next && <NextCard e={s.next} onReach={refresh} skew={skew} big={!s.episodes.length} />}
             </div>
           </section>
         );

@@ -160,6 +160,11 @@ function EpisodeForm({ e, seriesId, series, classes, busy, onSave }: { e: AdminE
   const [annCls, setAnnCls] = useState<string[]>(e?.ann?.classes ?? []);
   const [annTitle, setAnnTitle] = useState(e?.ann?.title ?? "");
   const [annBody, setAnnBody] = useState(e?.ann?.body ?? "");
+  const [teaserOn, setTeaserOn] = useState(e ? !!e.ann?.teaser_on : true);
+  const [teaser, setTeaser] = useState(e?.ann?.teaser ?? "");
+  const [teaserTitle, setTeaserTitle] = useState(e?.ann?.teaser_title ?? "");
+  const [teaserWhen, setTeaserWhen] = useState(e?.ann?.teaser_from && e.ann.teaser_from > now ? toLocal(e.ann.teaser_from) : "");
+  const [liveOn, setLiveOn] = useState(e ? e.ann?.live_on !== false : true);
   const wasLive = !!e && !(e.publish_at > now);
   const [res, setRes] = useState<{ url: string; check?: LearnCheck; error?: string } | null>(null);
   const seq = useRef(0);
@@ -176,10 +181,10 @@ function EpisodeForm({ e, seriesId, series, classes, busy, onSave }: { e: AdminE
   const cur = res?.url === link ? res : null, c = cur?.check;
   const pub = later ? fromLocal(when) : 0;
   const togAnn = (k: StoryAnnAud) => setAnnAud((x) => k === "all" ? ["all"] : x.includes(k) ? x.filter((i) => i !== k) : [...x.filter((i) => i !== "all"), k]);
-  const bad = !title.trim() || !link || !aud.length || !!cur?.error || (later && !(pub > now)) || (annOn && (!annAud.length || (annAud.includes("class") && !annCls.length)));
+  const bad = !title.trim() || !link || !aud.length || !!cur?.error || (later && !(pub > now)) || (annOn && (!annAud.length || (annAud.includes("class") && !annCls.length) || (later && teaserOn && !teaser.trim())));
   return (
     <form className="flex flex-col gap-4" onSubmit={(x) => { x.preventDefault(); onSave({ ep_id: e?.ep_id, series_id: sid, url: link, title: title.trim(), description: description.trim(), cover: cover.trim(), audience: aud, visible, publish_at: pub,
-      ann: { on: annOn, audience: annAud, classes: annCls, title: annTitle.trim(), body: annBody.trim() } }); }}>
+      ann: { on: annOn, audience: annAud, classes: annCls, title: annTitle.trim(), body: annBody.trim(), teaser_on: later && teaserOn, teaser: teaser.trim(), teaser_title: teaserTitle.trim(), teaser_from: fromLocal(teaserWhen), live_on: liveOn } }); }}>
       <DialogHeader><DialogTitle>{e ? "تعديل الحلقة" : "حلقة جديدة"}</DialogTitle><DialogDescription>لينك من يوتيوب (يفضّل «غير مُدرج») أو ملف فيديو من جوجل درايف</DialogDescription></DialogHeader>
       <label className={field}>المسلسل
         <select value={sid} onChange={(x) => setSid(x.target.value)} className="h-12 rounded-xl border bg-background px-3 text-base">{series.map((s) => <option key={s.series_id} value={s.series_id}>{s.title}</option>)}</select>
@@ -204,15 +209,31 @@ function EpisodeForm({ e, seriesId, series, classes, busy, onSave }: { e: AdminE
         {later && <><Input type="datetime-local" value={when} onChange={(x) => setWhen(x.target.value)} className="h-12 rounded-xl text-base" aria-label="ميعاد النزول" />
           <p className="text-xs leading-6 text-muted-foreground">لحد الميعاد بتظهر «قريبًا» بعدّ تنازلي من غير الفيديو.{pub > now && ` تنزل ${fmtWhen(pub)}`}</p></>}
       </fieldset>
-      <fieldset className="flex flex-col gap-2 rounded-2xl border p-3"><legend className="px-1 text-sm font-bold">الإعلان</legend>
-        <label className="flex h-11 items-center justify-between font-bold">إعلان أوتوماتيك مع نزول الحلقة<Switch checked={annOn} onCheckedChange={setAnnOn} aria-label="إعلان أوتوماتيك" /></label>
-        {wasLive && annOn && <p className="text-xs leading-6 text-muted-foreground">الحلقة نازلة: لو إعلانها طلع قبل كده مش هيتعاد.</p>}
+      <fieldset className="flex flex-col gap-3 rounded-2xl border p-3"><legend className="px-1 text-sm font-bold">الإعلان</legend>
+        <label className="flex h-11 items-center justify-between font-bold">إعلان أوتوماتيك للحلقة<Switch checked={annOn} onCheckedChange={setAnnOn} aria-label="إعلان أوتوماتيك" /></label>
         {annOn && <>
+          <p className="text-sm font-bold">يوصل لمين؟</p>
           <div className="flex flex-wrap gap-2">{ANN.map(([k, l]) => <Chip key={k} on={annAud.includes(k)} onClick={() => togAnn(k)}>{l}</Chip>)}</div>
           {annAud.includes("class") && <div className="flex flex-wrap gap-2">{classes.map((cl) => <Chip key={cl.class_id} on={annCls.includes(cl.class_id)} onClick={() => setAnnCls((x) => x.includes(cl.class_id) ? x.filter((i) => i !== cl.class_id) : [...x, cl.class_id])}>{cl.name}</Chip>)}</div>}
-          <label className={field}>عنوان الإعلان (اختياري)<Input value={annTitle} onChange={(x) => setAnnTitle(x.target.value)} maxLength={80} placeholder={`حلقة جديدة: ${title || "…"}`} className="h-12 rounded-xl text-base" /></label>
-          <label className={field}>نص الإعلان (اختياري)<Textarea value={annBody} onChange={(x) => setAnnBody(x.target.value)} maxLength={1500} rows={2} placeholder="لو فاضي: شرح الحلقة" className="rounded-xl text-base" /></label>
-          <p className="text-xs leading-6 text-muted-foreground">الإعلان بيظهر على الشاشة ومعاه إشعار على الموبايل وزرار «اتفرج على الحلقة».</p>
+          {later && (
+            <div className="flex flex-col gap-2 rounded-2xl bg-amber-400/10 p-3">
+              <label className="flex h-11 items-center justify-between font-bold">① «قريبًا»: مقطع تشويقي وعدّاد لحد ما تنزل<Switch checked={teaserOn} onCheckedChange={setTeaserOn} aria-label="إعلان قريبًا" /></label>
+              {teaserOn && <>
+                <label className={field}>لينك المقطع التشويقي (يوتيوب أو درايف)<Input value={teaser} onChange={(x) => setTeaser(x.target.value)} dir="ltr" inputMode="url" placeholder="https://youtu.be/..." className="h-12 rounded-xl text-base" /></label>
+                <label className={field}>يبدأ يظهر إمتى؟ (فاضي = دلوقتي)<Input type="datetime-local" value={teaserWhen} onChange={(x) => setTeaserWhen(x.target.value)} className="h-12 rounded-xl text-base" aria-label="ميعاد بداية إعلان قريبًا" /></label>
+                <label className={field}>عنوانه (اختياري)<Input value={teaserTitle} onChange={(x) => setTeaserTitle(x.target.value)} maxLength={80} placeholder={`قريبًا: ${title || "…"}`} className="h-12 rounded-xl text-base" /></label>
+                <p className="text-xs leading-6 text-muted-foreground">بيظهر على الشاشة مرة لكل حساب، ويفضل متثبّت في لوحة الإعلانات بعدّاد كبير لحد ما الحلقة تنزل، وبعدها يختفي لوحده.</p>
+              </>}
+            </div>
+          )}
+          <div className="flex flex-col gap-2 rounded-2xl bg-emerald-500/10 p-3">
+            <label className="flex h-11 items-center justify-between font-bold">{later ? "② لما تنزل: " : ""}إعلان فيه الحلقة نفسها<Switch checked={liveOn} onCheckedChange={setLiveOn} aria-label="إعلان بالحلقة" /></label>
+            {liveOn && <>
+              <label className={field}>عنوانه (اختياري)<Input value={annTitle} onChange={(x) => setAnnTitle(x.target.value)} maxLength={80} placeholder={`الحلقة نزلت: ${title || "…"}`} className="h-12 rounded-xl text-base" /></label>
+              <label className={field}>جملة قصيرة (اختياري)<Input value={annBody} onChange={(x) => setAnnBody(x.target.value)} maxLength={200} placeholder="يلا نتفرج 🎬" className="h-12 rounded-xl text-base" /></label>
+              <p className="text-xs leading-6 text-muted-foreground">الحلقة بتشتغل جوه الإعلان على طول، ومعاه إشعار على الموبايل.{wasLive ? " الحلقة نازلة: لو إعلانها طلع قبل كده مش هيتعاد." : ""}</p>
+            </>}
+          </div>
         </>}
       </fieldset>
       <label className="flex h-11 items-center justify-between font-bold">ظاهرة للمستخدمين<Switch checked={visible} onCheckedChange={setVisible} aria-label="ظاهرة للمستخدمين" /></label>

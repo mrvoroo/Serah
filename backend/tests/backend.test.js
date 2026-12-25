@@ -2749,7 +2749,7 @@ test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، �
   assert.match(ep({ title: 'x', audience: [] }).error, /لمين/);
   const e1 = ep({ title: 'الجيش اللي وقّفته طيور', ann: { on: true, audience: ['student', 'parent'] } });
   assert.ok(e1.ok, JSON.stringify(e1)); assert.strictEqual(e1.data.announced, 2);
-  const kidAnn = t.call('inbox', {}, kid).data.anns; assert.ok(kidAnn.some(a => a.title === 'حلقة جديدة: الجيش اللي وقّفته طيور' && a.cta === 'story:' + e1.data.ep_id));
+  const kidAnn = t.call('inbox', {}, kid).data.anns; assert.ok(kidAnn.some(a => a.title === 'الحلقة نزلت: الجيش اللي وقّفته طيور' && a.cta === 'story:' + e1.data.ep_id && /youtube\.com\/watch\?v=dQw4w9WgXcQ/.test(a.link)), 'live ann carries the episode');
   const later = Date.now() + 3 * 864e5;
   const e2 = ep({ title: 'لفّ الدنيا', publish_at: later, ann: { on: true, audience: ['all'] } }).data;
   assert.strictEqual(e2.scheduled, true);
@@ -2783,7 +2783,7 @@ test('القصص: مسلسلات وحلقات بترتيب، مين يشوف، �
   assert.deepStrictEqual(t.call('stories', {}, kid).data.series.map(s => s.title), ['ليالي قنديل', 'حكايات قبل الهلال']);
   assert.match(t.call('storyDeleteSeries', { series_id: s2 }, sa).error, /امسح حلقات/);
   assert.ok(t.call('storyDeleteEpisode', { ep_id: e2.ep_id }, sa).ok);
-  assert.ok(!t.g.rows_('Messages').some(m => m.title === 'حلقة جديدة: لفّ الدنيا'), 'unstarted ann removed');
+  assert.ok(!t.g.rows_('Messages').some(m => m.title === 'الحلقة نزلت: لفّ الدنيا'), 'unstarted ann removed');
   assert.match(ep({ title: 'x', ann: { on: true, audience: ['class'] } }).error, /الفصول/);
 });
 
@@ -2818,6 +2818,37 @@ test('الإعلان المجدول: تذكير قبله بيوم، وزرار �
   const r1 = t.call('submitRecitation', h, kid).data, r2 = t.call('submitRecitation', h, kid).data;
   const mine = t.call('myRecitations', {}, kid).data.filter(r => r.kind === 'hadith');
   assert.deepStrictEqual(mine.map(r => r.rec_id), [r2.rec_id], 'replaced'); assert.notStrictEqual(r1.rec_id, r2.rec_id);
+});
+
+test('إعلان الحلقة التشويقي: بلينك مقطع وعدّاد لحد ما الحلقة تنزل، ويتعدّل مكانه، وبعدها إعلان بالحلقة نفسها', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), kid = t.login({ user_id: 'S1', pin: '1111' });
+  const s1 = t.call('storySaveSeries', { title: 'حكايات' }, sa).data.series_id;
+  const pub = Date.now() + 2 * 864e5;
+  const base = { series_id: s1, title: 'الجيش', url: 'https://youtu.be/dQw4w9WgXcQ', audience: ['student'], publish_at: pub };
+  const r = t.call('storySaveEpisode', { ...base, ann: { on: true, audience: ['student'], teaser_on: true, teaser: 'https://youtu.be/aqz-KE-bpKQ' } }, sa);
+  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(r.data.announced, 2, 'teaser + scheduled live');
+  let anns = t.call('inbox', {}, kid).data.anns;
+  const tz = anns.find(a => a.title === 'قريبًا: الجيش');
+  assert.ok(tz && tz.ref === 'cd' && tz.ends_at === pub && /aqz-KE-bpKQ/.test(tz.link) && tz.pinned, 'teaser with link + countdown');
+  assert.ok(!anns.some(a => a.title === 'الحلقة نزلت: الجيش'), 'live not yet');
+  // تعديل الميعاد: التشويقي نفسه يتعدّل (ما يظهرش تاني كأنه جديد)
+  t.call('msgRead', { ids: [tz.msg_id] }, kid);
+  const r2 = t.call('storySaveEpisode', { ...base, ep_id: r.data.ep_id, publish_at: pub + 3600e3, ann: { on: true, audience: ['student'], teaser_on: true, teaser: 'https://youtu.be/aqz-KE-bpKQ' } }, sa).data;
+  assert.strictEqual(r2.announced, 1, 'only the scheduled live ann is rebuilt');
+  anns = t.call('inbox', {}, kid).data.anns;
+  const tz2 = anns.find(a => a.title === 'قريبًا: الجيش');
+  assert.strictEqual(tz2.msg_id, tz.msg_id); assert.strictEqual(tz2.ends_at, pub + 3600e3); assert.strictEqual(tz2.read, true);
+  // بعد النزول: التشويقي يختفي والإعلان بالحلقة يظهر
+  const real = Date.now; Date.now = () => real() + 3 * 864e5;
+  try {
+    anns = t.call('inbox', {}, kid).data.anns;
+    assert.ok(!anns.some(a => a.title === 'قريبًا: الجيش'), 'teaser gone');
+    assert.ok(anns.some(a => a.title === 'الحلقة نزلت: الجيش' && /dQw4w9WgXcQ/.test(a.link)), 'live shows');
+  } finally { Date.now = real; }
+  // لو اتلغى المقطع التشويقي، الشغال يخلص
+  t.call('storySaveEpisode', { ...base, ep_id: r.data.ep_id, ann: { on: true, audience: ['student'], teaser_on: false } }, sa);
+  assert.ok(!t.call('inbox', {}, kid).data.anns.some(a => a.title === 'قريبًا: الجيش'));
 });
 
 for (const [name, fn] of tests) {

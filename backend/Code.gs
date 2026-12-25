@@ -5100,25 +5100,48 @@ function storiesFor_(me) {
   return { series, now };
 }
 // الإعلان الأوتوماتيك: إعلان (أو أكتر، واحد لكل جمهور) مجدول على ميعاد الحلقة. لو الحلقة اتعدلت قبل ما الإعلان يطلع بيتشال ويتعمل من جديد
+// إعلان الحلقة على مرحلتين:
+// ١) «قريبًا»: إعلان تشويقي بلينك مقطع (يوتيوب/درايف) وعدّاد، يظهر من دلوقتي (أو من ميعاد) لحد ما الحلقة تنزل وبعدها يختفي لوحده
+// ٢) «نزلت»: مع نزول الحلقة إعلان فيه الحلقة نفسها (تشتغل جوه الإعلان) وزرار يفتحها
+// لو الحلقة اتعدلت: اللي لسه ما بدأش يتشال ويتعمل من جديد، والتشويقي اللي شغال بيتعدّل مكانه، واللي اتبعت خلاص ما يتعادش
+function storyVideoLink_(kind, ref, rkey) { return kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + ref : 'https://drive.google.com/file/d/' + ref + '/view' + (rkey ? '?resourcekey=' + rkey : ''); }
 function storyAnnClear_(e) {
   const now = Date.now();
   learnIds_(e.ann_msgs).forEach(id => { const m = rows_('Messages').find(x => x.msg_id === id); if (m && Number(m.starts_at) > now) remove_('Messages', 'msg_id', id); });
 }
 function storyAnnMake_(e, me) {
   let a = null; try { a = JSON.parse(String(e.ann || '')); } catch (x) { /* مفيش إعلان */ }
-  if (!a || !a.on || !truthy_(e.visible)) return '';
+  const now = Date.now(), pub = Number(e.publish_at) || 0;
+  const all = rows_('Messages'), kept = learnIds_(e.ann_msgs).map(id => all.find(m => m.msg_id === id)).filter(Boolean);
+  const teasers = kept.filter(m => String(m.ref) === 'cd' && Number(m.ends_at) > now), liveSent = kept.some(m => String(m.ref) !== 'cd');
   const ser = storySeries_().find(s => s.series_id === e.series_id);
-  if (!ser || !truthy_(ser.visible)) return '';
-  const t = Number(e.publish_at) || 0, starts = t > Date.now() + 61e3 ? t : 0, ids = [];
+  const on = !!(a && a.on && truthy_(e.visible) && ser && truthy_(ser.visible));
+  const wantTeaser = on && a.teaser_on && pub > now + 61e3;
+  // التشويقي الشغال: يتعدّل مكانه (أو يخلص لو مبقاش مطلوب)
+  teasers.forEach(m => update_('Messages', 'msg_id', m.msg_id, wantTeaser
+    ? { title: String(a.teaser_title || ('قريبًا: ' + e.title)).slice(0, 80), link: a.teaser || '', ends_at: pub }
+    : { ends_at: now }));
+  if (teasers.length) bumpMsgVer_();
+  if (!on) return kept.map(m => m.msg_id).join(',');
   const targets = a.audience.indexOf('all') >= 0 ? [{ audience: 'all' }] : a.audience.filter(x => x !== 'class').map(x => ({ audience: x })).concat((a.classes || []).map(c => ({ audience: 'class', class_id: c })));
-  const ids2 = ids;
+  const made = [];
   STORY_ANN_INTERNAL = true;
-  try { targets.forEach(tg => {
-    const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.title || ('حلقة جديدة: ' + e.title)).slice(0, 80), body: String(a.body || e.description || 'حلقة جديدة نزلت في قسم القصص، يلا نتفرج 🎬').slice(0, 1500), audience: tg.audience, class_id: tg.class_id || '',
-      starts_at: starts, popup: true, push: true, cta: 'story:' + e.ep_id, skip: 5 }, me);
-    ids2.push(r.msg_id);
-  }); } catch (x) { ids2.forEach(id => remove_('Messages', 'msg_id', id)); bumpMsgVer_(); throw x; } finally { STORY_ANN_INTERNAL = false; }
-  return ids.join(',');
+  try {
+    targets.forEach(tg => {
+      if (wantTeaser && !teasers.length) {
+        const from = Number(a.teaser_from) || 0;
+        const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.teaser_title || ('قريبًا: ' + e.title)).slice(0, 80), body: 'حلقة جديدة جاية قريب… اتفرجوا على المقطع ده 🎬', link: a.teaser || '',
+          audience: tg.audience, class_id: tg.class_id || '', starts_at: from > now + 61e3 && from < pub ? from : 0, ends_at: pub, popup: true, push: true, pinned: true, cta: 'story:' + e.ep_id, skip: 3 }, me);
+        update_('Messages', 'msg_id', r.msg_id, { ref: 'cd' }); made.push(r.msg_id);
+      }
+      if (a.live_on !== false && !liveSent) {
+        const r = ACTIONS.sendMessage({ kind: 'ann', title: String(a.title || ('الحلقة نزلت: ' + e.title)).slice(0, 80), body: String(a.body || 'يلا نتفرج 🎬').slice(0, 1500), link: storyVideoLink_(e.kind, e.ref, e.rkey),
+          audience: tg.audience, class_id: tg.class_id || '', starts_at: pub > now + 61e3 ? pub : 0, ends_at: Math.max(pub, now) + 7 * 864e5, popup: true, push: true, cta: 'story:' + e.ep_id, skip: 3 }, me);
+        made.push(r.msg_id);
+      }
+    });
+  } catch (x) { made.forEach(id => remove_('Messages', 'msg_id', id)); bumpMsgVer_(); throw x; } finally { STORY_ANN_INTERNAL = false; }
+  return kept.map(m => m.msg_id).concat(made).join(',');
 }
 function storyAnnClean_(p) {
   const a = p && typeof p === 'object' ? p : {};
@@ -5128,7 +5151,10 @@ function storyAnnClean_(p) {
   if (aud.indexOf('class') >= 0 && !classes.length) throw new Error('اختار الفصول اللي يوصلها الإعلان');
   if (!aud.length) throw new Error('اختار الإعلان يوصل لمين');
   if (aud.filter(x => x !== 'class').length + (aud.indexOf('class') >= 0 ? classes.length : 0) > 10) throw new Error('الإعلان لحد ١٠ جماهير/فصول، أو اختار «كل المنصة»');
-  return JSON.stringify({ on: true, audience: aud, classes: aud.indexOf('class') >= 0 ? classes : [], title: String(a.title || '').trim().replace(/\s+/g, ' ').slice(0, 80), body: String(a.body || '').trim().slice(0, 1500) });
+  let teaser = '';
+  if (a.teaser_on && String(a.teaser || '').trim()) { const l = learnLink_(a.teaser); teaser = storyVideoLink_(l.kind, l.ref, l.rkey); }
+  return JSON.stringify({ on: true, audience: aud, classes: aud.indexOf('class') >= 0 ? classes : [], title: String(a.title || '').trim().replace(/\s+/g, ' ').slice(0, 80), body: String(a.body || '').trim().slice(0, 1500),
+    teaser_on: !!a.teaser_on, teaser, teaser_title: String(a.teaser_title || '').trim().replace(/\s+/g, ' ').slice(0, 80), teaser_from: Math.floor(Number(a.teaser_from) || 0), live_on: a.live_on !== false });
 }
 Object.assign(ACTIONS, {
   stories: (p, me) => storiesFor_(me),
@@ -5195,20 +5221,18 @@ Object.assign(ACTIONS, {
       if (id) { old = rows_('StoryEpisodes').find(e => e.ep_id === id); if (!old) throw new Error('الحلقة غير موجودة'); }
       const row = { series_id: sid, title, description, kind: l.kind, ref: l.ref, rkey: l.rkey, cover, audience: aud.join(','), visible: p.visible !== false, publish_at: pub || '', ann };
       // الإعلان: لو الحلقة نزلت وإعلانها طلع خلاص، ما نعيدوش
-      const now = Date.now(), wasLive = old && storyLive_(old, now) && truthy_(old.visible) && learnIds_(old.ann_msgs).length && !(pub > now);
       if (old) storyAnnClear_(old);
       if (id) update_('StoryEpisodes', 'ep_id', id, row);
       else { id = id_('SE'); append_('StoryEpisodes', Object.assign({ ep_id: id, created_by: me.user_id, created_at: now_(), ann_msgs: '' }, row)); }
-      const cur = rows_('StoryEpisodes').find(e => e.ep_id === id);
-      let msgs = old && wasLive ? String(old.ann_msgs) : '';
-      if (!wasLive) msgs = storyAnnMake_(cur, me);
+      const cur = rows_('StoryEpisodes').find(e => e.ep_id === id), before = learnIds_(cur.ann_msgs).filter(x => rows_('Messages').some(m => m.msg_id === x)).length;
+      const msgs = storyAnnMake_(cur, me);
       update_('StoryEpisodes', 'ep_id', id, { ann_msgs: msgs });
       // المسلسل: الحلقة في آخره، ولو اتنقلت لمسلسل تاني تتشال من القديم
       storySeries_().forEach(s => {
         const ids = learnIds_(s.episodes), has = ids.indexOf(id) >= 0, on = s.series_id === sid;
         if (has !== on) update_('StorySeries', 'series_id', s.series_id, { episodes: (on ? ids.concat(id) : ids.filter(x => x !== id)).join(',') });
       });
-      return { ep_id: id, announced: wasLive ? 0 : msgs ? learnIds_(msgs).length : 0, scheduled: !!pub };
+      return { ep_id: id, announced: Math.max(0, learnIds_(msgs).length - before), scheduled: !!pub };
     });
   },
 
@@ -5216,6 +5240,8 @@ Object.assign(ACTIONS, {
     const id = String(p.ep_id || ''), e = rows_('StoryEpisodes').find(x => x.ep_id === id);
     if (!e) throw new Error('الحلقة غير موجودة');
     storyAnnClear_(e);
+    // الإعلان التشويقي الشغال يخلص (اللي اتبعت عن حلقة نازلة بيفضل في اللوحة لحد مدته)
+    learnIds_(e.ann_msgs).forEach(mid => { const m = rows_('Messages').find(x => x.msg_id === mid); if (m && String(m.ref) === 'cd' && Number(m.ends_at) > Date.now()) update_('Messages', 'msg_id', mid, { ends_at: Date.now() }); });
     storySeries_().forEach(s => { const ids = learnIds_(s.episodes); if (ids.indexOf(id) >= 0) update_('StorySeries', 'series_id', s.series_id, { episodes: ids.filter(x => x !== id).join(',') }); });
     { const sh = ss_().getSheetByName('StoryViews'); if (sh) { const v = sh.getDataRange().getValues(), ei = v[0].indexOf('ep_id'); for (let i = v.length - 1; i >= 1; i--) if (String(v[i][ei]) === id) sh.deleteRow(i + 1); } }
     remove_('StoryEpisodes', 'ep_id', id);

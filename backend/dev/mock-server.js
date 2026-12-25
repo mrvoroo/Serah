@@ -155,7 +155,7 @@ const hilal = dev('storySaveSeries', { title: 'حكايات قبل الهلال'
 dev('storySaveSeries', { title: 'أفلام الأنبياء', hint: 'قصص الأنبياء عليهم السلام' });
 dev('storySaveEpisode', { series_id: hilal, title: 'الجيش اللي وقّفته طيور', description: 'حلقة تجريبية (فيديو للتجربة بس).', url: 'https://youtu.be/aqz-KE-bpKQ', audience: EVERY, ann: { on: false } });
 const thu = (() => { const d = new Date(); d.setUTCHours(17, 0, 0, 0); while (d.getUTCDay() !== 4 || d.getTime() < Date.now() + 3600e3) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })(); // الخميس ٧ مساءً بتوقيت مصر
-dev('storySaveEpisode', { series_id: hilal, title: 'لفّ الدنيا يدوّر على الحق', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, publish_at: thu, ann: { on: true, audience: ['all'] } });
+dev('storySaveEpisode', { series_id: hilal, title: 'لفّ الدنيا يدوّر على الحق', url: 'https://youtu.be/eRsGyueVLvQ', audience: EVERY, publish_at: thu, ann: { on: true, audience: ['all'], teaser_on: true, teaser: 'https://youtu.be/aqz-KE-bpKQ' } });
 const urow = (id) => g.rows_('Users').find(u => u.user_id === id);
 g.staffNotify_(urow('KID1'), 'rec', 'رفع تلاوة سورة الفاتحة', '/teacher/recitations/', '');
 g.staffNotify_(urow('KID2'), 'sug', 'بعتت اقتراح: عايزين قصة سيدنا يونس', '/teacher/suggestions/', '');
