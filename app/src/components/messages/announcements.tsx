@@ -47,6 +47,15 @@ export function AnnGate() {
   const [cur, setCur] = useState<Ann | null>(null);
   const [left, setLeft] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  // إعلان «قريبًا» مفتوح والحلقة نزلت: يتبدّل لوحده بإعلان الحلقة نفسها
+  useEffect(() => {
+    if (!cur || cur.ref !== "cd" || Date.now() < cur.ends_at) return;
+    const live = (data?.anns ?? []).find((a) => a.cta === cur.cta && a.ref !== "cd" && !a.read && !shown.has(a.msg_id));
+    if (!live) return;
+    shown.add(live.msg_id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- الحلقة نزلت
+    setCur(live); setLeft(0); void markRead([live.msg_id]);
+  }, [data, cur]);
   useEffect(() => {
     if (cur || QUIET.test(path)) return;
     const next = (data?.anns ?? []).find((a) => !a.read && !shown.has(a.msg_id));
