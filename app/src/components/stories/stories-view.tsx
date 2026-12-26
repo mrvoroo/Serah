@@ -23,21 +23,21 @@ function EpThumb({ e }: { e: StoryEp }) {
 
 // الساعة بتعدّ لوحدها، ولما الميعاد ييجي بنجيب الحلقة على طول
 
+// الحلقة الجاية: صورتها واضحة، وتحتها العداد كبير، وبعده العنوان (كل قصة في سطر لوحدها على الموبايل)
 function NextCard({ e, onReach, skew = 0, big }: { e: StoryEp; onReach: () => void; skew?: number; big?: boolean }) {
   return (
-    <div data-testid="story-next" className={cn("relative flex h-full flex-col overflow-hidden rounded-[24px] border-2 border-amber-400/80 bg-card shadow-soft", big && "sm:col-span-2")}>
+    <div data-testid="story-next" className={cn("relative flex h-full flex-col overflow-hidden rounded-[28px] border-2 border-amber-400/80 bg-card shadow-soft", big && "sm:col-span-2")}>
       <span className="relative block aspect-video w-full overflow-hidden">
-        <span className="absolute inset-0 scale-110 blur-md"><EpThumb e={e} /></span>
-        <span className="absolute inset-0 grid place-items-center bg-gradient-to-b from-black/30 via-black/55 to-black/70 text-white">
-          <span className="flex flex-col items-center gap-2 px-2 text-center">
-            <span className="flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-extrabold text-[#7C2D12]"><Lock className="size-3.5" /> الحلقة الجاية بعد</span>
-            <Countdown to={e.publish_at} skew={skew} onDone={onReach} size={big ? "lg" : "sm"} />
-          </span>
-        </span>
+        <EpThumb e={e} />
+        <span className="absolute start-3 top-3 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-sm font-extrabold text-white backdrop-blur-sm"><Lock className="size-4" /> قريبًا</span>
       </span>
-      <span className="p-3">
-        <span className="block font-heading font-extrabold leading-7">قريبًا: {e.title}</span>
-        <span className="block text-xs text-muted-foreground">{fmtWhen(e.publish_at)}</span>
+      <span className="flex flex-col items-center gap-2 bg-gradient-to-b from-[#2A1A05] to-[#1A1206] px-3 py-4 text-white">
+        <span className="text-sm font-extrabold text-amber-200">الحلقة الجاية بعد</span>
+        <Countdown to={e.publish_at} skew={skew} onDone={onReach} size="lg" />
+      </span>
+      <span className="flex flex-col gap-1 p-4">
+        <span className="font-heading text-lg font-extrabold leading-8">{e.title}</span>
+        <span className="text-sm text-muted-foreground">{fmtWhen(e.publish_at)}</span>
       </span>
     </div>
   );
@@ -45,14 +45,14 @@ function NextCard({ e, onReach, skew = 0, big }: { e: StoryEp; onReach: () => vo
 
 function EpCard({ e, href, i }: { e: StoryEp; href: string; i: number }) {
   return (
-    <Link href={href} data-testid="story-ep" className="group flex h-full flex-col overflow-hidden rounded-[24px] border bg-card shadow-soft transition active:scale-[0.98]">
+    <Link href={href} data-testid="story-ep" className="group flex h-full flex-col overflow-hidden rounded-[28px] border bg-card shadow-soft transition active:scale-[0.98]">
       <span className="relative block aspect-video w-full overflow-hidden">
         <EpThumb e={e} />
-        <span className="absolute inset-0 grid place-items-center bg-black/15 transition group-hover:bg-black/0"><span className="grid size-12 place-items-center rounded-full bg-white/90 text-[#7C2D12] transition-transform group-hover:scale-110"><Play className="size-5 fill-current" /></span></span>
-        <span className="absolute start-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white">الحلقة {n(i + 1)}</span>
-        {e.watched && <span className="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white"><CheckCircle2 className="size-3.5" /> شفتها</span>}
+        <span className="absolute inset-0 grid place-items-center bg-black/10 transition group-hover:bg-black/0"><span className="grid size-16 place-items-center rounded-full bg-white/90 text-[#7C2D12] shadow-lg transition-transform group-hover:scale-110"><Play className="size-7 translate-x-px fill-current" /></span></span>
+        <span className="absolute start-3 top-3 rounded-full bg-black/65 px-3 py-1.5 text-sm font-bold text-white">الحلقة {n(i + 1)}</span>
+        {e.watched && <span className="absolute end-3 top-3 flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white"><CheckCircle2 className="size-4" /> شفتها</span>}
       </span>
-      <span className="line-clamp-2 p-3 font-heading font-extrabold leading-7">{e.title}</span>
+      <span className="line-clamp-3 p-4 font-heading text-lg font-extrabold leading-8">{e.title}</span>
     </Link>
   );
 }
@@ -80,7 +80,7 @@ function Inner() {
     return () => { window.removeEventListener("serah-stories", go); window.removeEventListener("focus", go); document.removeEventListener("visibilitychange", go); window.clearInterval(t); };
   }, [reload]);
 
-  if (loading && !data) return <div className="flex flex-col gap-4"><Skeleton className="h-28 rounded-[28px]" /><div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-video rounded-[24px]" />)}</div></div>;
+  if (loading && !data) return <div className="flex flex-col gap-4"><Skeleton className="h-28 rounded-[28px]" /><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="aspect-video rounded-[28px]" />)}</div></div>;
   if (error && !data) return <div role="alert" className="rounded-[24px] border bg-card p-6 text-center">{error} <button type="button" onClick={reload} className="h-11 px-2 font-bold text-primary">إعادة المحاولة</button></div>;
 
   const ser: StorySeries | undefined = series.find((s) => s.episodes.some((e) => e.ep_id === ep));
@@ -105,7 +105,7 @@ function Inner() {
             {next && <Link href={link(next.ep_id)} className={cn(buttonVariants({ variant: "hero", size: "lg2" }))}>الحلقة اللي بعدها <ArrowLeft /></Link>}
           </nav>
         )}
-        {!next && ser.next && <div className="max-w-sm"><NextCard e={ser.next} onReach={refresh} skew={skew} /></div>}
+        {!next && ser.next && <div className="max-w-xl"><NextCard e={ser.next} onReach={refresh} skew={skew} /></div>}
       </div>
     );
   }
@@ -134,7 +134,7 @@ function Inner() {
               {s.hint && <p className="text-sm leading-7 text-muted-foreground">{s.hint}</p>}
               {s.episodes.length > 0 && <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{g("شفت", "شفتِ")} {n(done)} من {n(s.episodes.length)}</p>}
             </div>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {s.episodes.map((e, i) => <EpCard key={e.ep_id} e={e} i={i} href={link(e.ep_id)} />)}
               {s.next && <NextCard e={s.next} onReach={refresh} skew={skew} big={!s.episodes.length} />}
             </div>
