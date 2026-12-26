@@ -4683,7 +4683,8 @@ Object.assign(ACTIONS, {
     });
     const today = ksaDay_(0);
     rows_('StarLog').forEach(r => { if (r.kind === 'prayer' && ids[r.user_id] && String(r.ref) === String(today)) ids[r.user_id].starred = true; });
-    return { kids: kids.map(k => ids[k.user_id]).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')), today: String(today) };
+    const cl = rows_('Classes').find(x => String(x.class_id) === String(c));
+    return { kids: kids.map(k => ids[k.user_id]).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')), today: String(today), class_name: cl ? String(cl.name) : '' };
   },
 
   // نجمة تحفيز على الصلاة لطفل أو أكتر (من نفس الفصل): مرة في اليوم لكل طفل، ورسالة تشجيع لكل واحد
