@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Loader2, Star } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Loader2, Share2, Star } from "lucide-react";
 import { api, session } from "@/lib/api";
 import { useApi, invalidate } from "@/hooks/use-api";
 import { PRAYER_IDS, PRAYER_NAMES, addDays, fmtDay, iso, startOfDay, startOfWeek } from "@/lib/prayer";
@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ClassSelect, useClassScope } from "@/components/teacher/class-picker";
-import { cn } from "@/lib/utils";
+import { cn, teacherTitle } from "@/lib/utils";
+import { prayerImage, shareOrSave, type PrayerView } from "@/lib/prayer-image";
 
 // صلاة الأطفال: المعلمة تشوف أطفال فصلها، والأدمن والمطوّر يختاروا الفصل.
 // العرض إيجابي بس: اللي صلّاه الطفل بيتلوّن، ومفيش علامة على اللي فاته (عذر البنات، ومحدش يتكسف).
@@ -24,10 +25,11 @@ export default function KidsPrayer() {
   const canStar = role === "admin" || role === "superadmin";
   const scope = useClassScope();
   const cp = scope.class_id ? { class_id: scope.class_id } : {};
-  const [view, setView] = useState<"day" | "week">("day");
+  const [view, setView] = useState<PrayerView>("day");
   const [day, setDay] = useState(() => startOfDay(new Date()));
-  const from = view === "day" ? day : startOfWeek(day), to = view === "day" ? day : addDays(startOfWeek(day), 6);
-  const q = useApi<{ kids: KidRow[]; today: string }>("kidsPrayers", { ...cp, from: iso(from), to: iso(to) }, { enabled: scope.ready });
+  const mStart = new Date(day.getFullYear(), day.getMonth(), 1), mEnd = new Date(day.getFullYear(), day.getMonth() + 1, 0);
+  const from = view === "day" ? day : view === "week" ? startOfWeek(day) : mStart, to = view === "day" ? day : view === "week" ? addDays(startOfWeek(day), 6) : mEnd;
+  const q = useApi<{ kids: KidRow[]; today: string; class_name?: string }>("kidsPrayers", { ...cp, from: iso(from), to: iso(to) }, { enabled: scope.ready });
   const kids = useMemo(() => q.data?.kids ?? [], [q.data]);
   const todayIso = iso(new Date());
   const [busy, setBusy] = useState("");
@@ -43,8 +45,28 @@ export default function KidsPrayer() {
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); setBulk(false); }
   };
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day), i)), [day]);
-  // الأسبوع: الأكتر مواظبة فوق
-  const weekRows = useMemo(() => kids.map((k) => ({ k, n: days.reduce((s, d) => s + (k.days[iso(d)] ?? []).length, 0) })).sort((a, b) => b.n - a.n), [kids, days]);
+  const mDays = useMemo(() => { const n = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate(); return Array.from({ length: n }, (_, i) => new Date(day.getFullYear(), day.getMonth(), i + 1)); }, [day]);
+  // الترتيب أبجدي (مفيش مسابقة على الصلاة)
+  const weekRows = useMemo(() => kids.map((k) => ({ k, n: days.reduce((s, d) => s + (k.days[iso(d)] ?? []).length, 0) })), [kids, days]);
+  const step = (dir: 1 | -1) => setDay(view === "month" ? new Date(day.getFullYear(), day.getMonth() + dir, 1) : addDays(day, (view === "day" ? 1 : 7) * dir));
+  const nextOff = view === "month" ? new Date(day.getFullYear(), day.getMonth() + 1, 1) > new Date() : addDays(day, view === "day" ? 1 : 7) > new Date();
+  const period = view === "day" ? fmtDay(day, { weekday: "long", day: "numeric", month: "long" })
+    : view === "week" ? `الأسبوع من ${fmtDay(days[0], { weekday: "long", day: "numeric" })} لـ ${fmtDay(days[6], { weekday: "long", day: "numeric", month: "long" })}`
+    : `شهر ${fmtDay(mStart, { month: "long", year: "numeric" })}`;
+  // صورة الجدول: بتترسم على الجهاز، وبعدين زرار «حفظ أو مشاركة» (آيفون محتاج لمسة جديدة عشان يفتح شاشة المشاركة)
+  const [img, setImg] = useState<{ blob: Blob; url: string; name: string } | null>(null);
+  const [making, setMaking] = useState(false);
+  const makeImage = async () => {
+    setMaking(true);
+    try {
+      const cls = q.data?.class_name || scope.current?.name || "";
+      const blob = await prayerImage({ view, kids, dates: view === "day" ? [day] : view === "week" ? days : mDays, className: cls, teacher: teacherTitle(session.user()?.name, session.user()?.role), period });
+      const name = `صلاة-${(cls || "الفصل").replace(/[\\/:*?"<>|\s]+/g, "-")}-${view === "day" ? iso(day) : view === "week" ? iso(days[0]) : iso(mStart).slice(0, 7)}.png`;
+      setImg({ blob, url: URL.createObjectURL(blob), name });
+    } catch (e) { toast.error((e as Error).message || "تعذّر عمل الصورة"); } finally { setMaking(false); }
+  };
+  const closeImg = () => { if (img) URL.revokeObjectURL(img.url); setImg(null); };
+  const share = async () => { if (!img) return; const r = await shareOrSave(img.blob, img.name); if (r === "saved") toast.success("الصورة نزلت على جهازك"); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,17 +76,23 @@ export default function KidsPrayer() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div role="radiogroup" aria-label="العرض" className="flex gap-1 rounded-2xl bg-secondary p-1">
-          {([["day", "اليوم"], ["week", "الأسبوع"]] as const).map(([v, l]) => (
+          {([["day", "اليوم"], ["week", "الأسبوع"], ["month", "الشهر"]] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={cn("h-10 rounded-xl px-4 font-bold", view === v && "bg-card shadow-soft")}>{l}</button>
           ))}
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="secondary" size="icon-lg" aria-label="قبل" onClick={() => setDay(addDays(day, view === "day" ? -1 : -7))}><ChevronRight /></Button>
-          <span className="min-w-40 text-center font-bold">{view === "day" ? (isToday ? "النهارده" : fmtDay(day)) : `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short" })}`}</span>
-          <Button variant="secondary" size="icon-lg" aria-label="بعد" disabled={addDays(day, view === "day" ? 1 : 7) > new Date()} onClick={() => setDay(addDays(day, view === "day" ? 1 : 7))}><ChevronLeft /></Button>
+          <Button variant="secondary" size="icon-lg" aria-label="قبل" onClick={() => step(-1)}><ChevronRight /></Button>
+          <span className="min-w-40 text-center font-bold">{view === "day" ? (isToday ? "النهارده" : fmtDay(day)) : view === "week" ? `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short" })}` : fmtDay(mStart, { month: "long", year: "numeric" })}</span>
+          <Button variant="secondary" size="icon-lg" aria-label="بعد" disabled={nextOff} onClick={() => step(1)}><ChevronLeft /></Button>
         </div>
-        {canStar && full.length > 0 && <Button variant="hero" size="lg" className="ms-auto" onClick={() => setBulk(true)}><Star /> نجمة لكل اللي صلّوا الخمس النهارده ({ar(full.length)})</Button>}
+        {canStar && full.length > 0 && view === "day" && <Button variant="hero" size="lg" className="ms-auto" onClick={() => setBulk(true)}><Star /> نجمة لكل اللي صلّوا الخمس النهارده ({ar(full.length)})</Button>}
       </div>
+
+      {kids.length > 0 && (
+        <Button variant="gold" size="xl" className="w-full sm:w-fit" disabled={making || q.loading} onClick={() => void makeImage()}>
+          {making ? <Loader2 className="animate-spin" /> : <Camera />} صورة الجدول
+        </Button>
+      )}
 
       {q.loading && !q.data ? <Skeleton className="h-64 rounded-[24px]" /> : !kids.length ? (
         <p className="rounded-[24px] border bg-card p-8 text-center text-muted-foreground">مفيش أطفال في الفصل ده.</p>
@@ -91,6 +119,21 @@ export default function KidsPrayer() {
             );
           })}
         </ul>
+      ) : view === "month" ? (
+        <ul className="flex flex-col gap-2" aria-label="صلاة الأطفال في الشهر">
+          {kids.map((k) => {
+            const counts = mDays.map((d) => (k.days[iso(d)] ?? []).length);
+            return (
+              <li key={k.user_id} className="flex flex-col gap-2 rounded-[20px] border bg-card p-3 shadow-soft sm:flex-row sm:items-center">
+                <span className="flex min-w-40 items-center gap-2 font-bold"><KidAvatar value={k.avatar} size={28} />{k.name}</span>
+                <span className="grid flex-1 gap-[3px]" style={{ gridTemplateColumns: `repeat(${mDays.length}, minmax(0, 1fr))` }} aria-label={`أيام ${k.name}`}>
+                  {counts.map((c, i) => <span key={i} title={`${ar(i + 1)}: ${ar(c)} من ٥`} className={cn("aspect-square rounded-[4px]", c === 5 ? "bg-amber-400" : c >= 3 ? "bg-violet-500" : c ? "bg-violet-500/40" : "border border-border")} />)}
+                </span>
+                <span className="text-sm font-bold text-amber-600 dark:text-amber-300">{ar(counts.filter((c) => c === 5).length)} يوم الخمسة</span>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <div className="overflow-x-auto rounded-[24px] border bg-card shadow-soft">
           <table className="w-full min-w-[560px] text-sm" aria-label="صلاة الأطفال في الأسبوع">
@@ -108,6 +151,18 @@ export default function KidsPrayer() {
         </div>
       )}
       <p className="text-xs leading-6 text-muted-foreground">البنات في أيام العذر مأجورات بإذن الله، فما تحرمهمش من نجمة. الجدول بيعرض اللي الطفل علّمه بنفسه بس. نجمة التحفيز مرة في اليوم لكل طفل (+٢ نجمة)، وبتوصله معاها رسالة تشجيع باسمك.</p>
+
+      <Dialog open={!!img} onOpenChange={(o) => { if (!o) closeImg(); }}>
+        <DialogContent className="max-h-[92svh] overflow-y-auto rounded-[28px] sm:max-w-md">
+          <DialogHeader><DialogTitle>صورة الجدول جاهزة 📸</DialogTitle><DialogDescription>{period}. ابعتيها للجروب أو احفظيها على الموبايل.</DialogDescription></DialogHeader>
+          {/* eslint-disable-next-line @next/next/no-img-element -- صورة اتعملت على الجهاز */}
+          {img && <img src={img.url} alt={`جدول صلاة الأطفال: ${period}`} data-testid="prayer-image" className="w-full rounded-2xl border" />}
+          <DialogFooter className="gap-2 sm:flex-col">
+            <Button variant="gold" size="xl" className="w-full" onClick={() => void share()}><Share2 /> حفظ أو مشاركة</Button>
+            <Button variant="secondary" size="lg2" className="w-full" onClick={closeImg}>رجوع</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={bulk} onOpenChange={setBulk}>
         <DialogContent className="rounded-[28px] sm:max-w-sm">

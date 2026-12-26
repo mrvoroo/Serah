@@ -2579,6 +2579,7 @@ test('صلاة الأطفال: المعلمة تشوف فصلها بس، وال�
   const v = t.call('kidsPrayers', { from: d, to: d }, tch).data;
   assert.deepStrictEqual(v.kids.map(k => k.user_id).sort(), ['S1', 'S2'], 'her class only');
   assert.deepStrictEqual(v.kids.find(k => k.user_id === 'S1').days[d], ['fajr', 'isha']);
+  assert.ok(v.class_name, 'class name for the shareable picture');
   assert.deepStrictEqual(t.call('kidsPrayers', { from: d, to: d, class_id: 'C2' }, tch).data.kids.map(k => k.user_id).sort(), ['S1', 'S2'], 'a teacher cannot switch class');
   assert.deepStrictEqual(t.call('kidsPrayers', { from: d, to: d, class_id: 'C2' }, sa).data.kids.map(k => k.user_id), ['S9']);
   assert.match(t.call('kidsPrayers', { from: '2026-01-01', to: '2026-03-01' }, tch).error, /المدى/);
