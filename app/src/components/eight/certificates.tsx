@@ -20,17 +20,20 @@ const fmtLong = (d: string) => { try { return new Date(d).toLocaleDateString("ar
 type KidRow = { user_id: string; name: string; avatar: string; gender: "m" | "f" };
 const KID_KEY = "serah_parent_kid";
 
-export function Certificates({ parent = false }: { parent?: boolean }) {
+// staff: المعلمة/الأدمن/المطوّر يشوفوا شهادات طفل من فصلهم (?kid=) ويفتحوها ويطبعوها
+export function Certificates({ parent = false, staff = false }: { parent?: boolean; staff?: boolean }) {
   const sp = useSearchParams();
   const open = sp.get("c") ?? "";
+  const staffKid = staff ? (sp.get("kid") ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) : "";
   const kids = useApi<KidRow[]>("parentKids", {}, { enabled: parent });
   const klist = Array.isArray(kids.data) ? kids.data : [];
   const [sel, setSel] = useState("");
   useEffect(() => { if (parent) { try { setSel(localStorage.getItem(KID_KEY) || ""); } catch { /* لا شيء */ } } }, [parent]); // eslint-disable-line react-hooks/set-state-in-effect
   const kid = klist.find((k) => k.user_id === sel) ?? klist[0];
-  const { data, loading, error } = useApi<Certs>("certificates", parent ? { kid_id: kid?.user_id ?? "" } : {}, { enabled: !parent || !!kid });
+  const { data, loading, error } = useApi<Certs>("certificates", staff ? { user_id: staffKid } : parent ? { kid_id: kid?.user_id ?? "" } : {}, { enabled: staff ? !!staffKid : !parent || !!kid });
   const noKids = parent && !kids.loading && !kids.error && klist.length === 0;
-  const base = parent ? "/parent/certificates/" : "/kid/certificates/";
+  const base = staff ? `/teacher/certificates/?kid=${staffKid}` : parent ? "/parent/certificates/" : "/kid/certificates/";
+  const certHref = (id: string) => `${base}${staff ? "&" : "?"}c=${id}`;
   const cert = data?.items.find((c) => c.id === open);
   const f = data?.kid.gender === "f";
   const [mounted, setMounted] = useState(false); // نسخة الطباعة تُضاف لـ body بعد التحميل فقط
@@ -54,8 +57,8 @@ export function Certificates({ parent = false }: { parent?: boolean }) {
       <header className="flex items-center gap-3">
         <Icon3D name="medal1" size={56} float />
         <div>
-          <h1 id="ce-title" className="font-heading text-2xl font-extrabold">{parent ? "شهادات أطفالي" : "شهاداتي"}</h1>
-          <p className="text-sm text-muted-foreground">شهادة لكل سورة تؤكد المعلمة حفظها، ولجزء عمّ، ولكل مرحلة من رحلة الأنبياء.</p>
+          <h1 id="ce-title" className="font-heading text-2xl font-extrabold">{staff ? `شهادات ${data?.kid.name ?? "الطفل"}` : parent ? "شهادات أطفالي" : "شهاداتي"}</h1>
+          <p className="text-sm text-muted-foreground">شهادة لكل سورة تؤكد المعلمة حفظها، ولجزء عمّ، ولكل مرحلة من رحلة الأنبياء.{staff ? " افتحي أي شهادة واطبعيها أو احفظيها PDF." : ""}</p>
         </div>
       </header>
       {parent && klist.length > 1 && (
@@ -66,17 +69,17 @@ export function Certificates({ parent = false }: { parent?: boolean }) {
           ))}
         </div>
       )}
-      {noKids ? <p className="rounded-[24px] border bg-card p-5 text-center text-sm text-muted-foreground">لا يوجد طفل مربوط بحسابك بعد</p> : parent && kids.error && !kids.data ? <p role="alert" className="rounded-[24px] border bg-card p-5 text-center">تعذّر التحميل، يُرجى المحاولة بعد قليل</p> : loading && !data ? <Skeleton className="h-40 rounded-[24px]" /> : error && !data ? <p className="rounded-[24px] border bg-card p-5 text-center">{error}</p> : !data || data.items.length === 0 ? (
+      {staff && !staffKid ? <p className="rounded-[24px] border bg-card p-5 text-center text-sm text-muted-foreground">افتحي الشهادات من زرار «🏅 الشهادات» جنب الطفل في «الطلاب» أو «حفظ الطلاب»</p> : noKids ? <p className="rounded-[24px] border bg-card p-5 text-center text-sm text-muted-foreground">لا يوجد طفل مربوط بحسابك بعد</p> : parent && kids.error && !kids.data ? <p role="alert" className="rounded-[24px] border bg-card p-5 text-center">تعذّر التحميل، يُرجى المحاولة بعد قليل</p> : loading && !data ? <Skeleton className="h-40 rounded-[24px]" /> : error && !data ? <p className="rounded-[24px] border bg-card p-5 text-center">{error}</p> : !data || data.items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-[28px] border bg-card p-6 text-center">
           <Award className="size-12 text-amber-500" />
           <p className="font-heading text-lg font-extrabold">لسه مفيش شهادات</p>
-          <p className="text-sm leading-7 text-muted-foreground">{parent ? "الشهادة بتظهر لما المعلمة تأكد حفظ سورة، أو لما يكمّل الطفل مرحلة من الرحلة." : f ? "احفظي سورة وسمّعيها للمعلمة في حديقة جزء عمّ، وتظهر شهادتك هنا 🌱" : "احفظ سورة وسمّعها للمعلمة في حديقة جزء عمّ، وتظهر شهادتك هنا 🌱"}</p>
+          <p className="text-sm leading-7 text-muted-foreground">{parent || staff ? "الشهادة بتظهر لما المعلمة تأكد حفظ سورة، أو لما يكمّل الطفل مرحلة من الرحلة." : f ? "احفظي سورة وسمّعيها للمعلمة في حديقة جزء عمّ، وتظهر شهادتك هنا 🌱" : "احفظ سورة وسمّعها للمعلمة في حديقة جزء عمّ، وتظهر شهادتك هنا 🌱"}</p>
         </div>
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {data.items.map((c) => (
             <li key={c.id} className="min-w-0">
-              <Link href={`${base}?c=${c.id}`} data-testid="cert-item" className="flex items-center gap-3 rounded-[24px] border bg-card p-4 shadow-soft transition active:scale-[0.98]">
+              <Link href={certHref(c.id)} data-testid="cert-item" className="flex items-center gap-3 rounded-[24px] border bg-card p-4 shadow-soft transition active:scale-[0.98]">
                 <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold/15 text-2xl">{KIND[c.kind].icon}</span>
                 <div className="min-w-0 flex-1"><p className="text-xs font-bold text-muted-foreground">{KIND[c.kind].label}</p><p className="truncate font-heading text-lg font-extrabold">{c.title}</p><p className="text-xs text-muted-foreground">{fmtLong(c.at)}</p></div>
               </Link>

@@ -2248,6 +2248,61 @@ test('الشهادات: سورة بعد تأكيد الحفظ، ومرحلة ر�
   assert.strictEqual(t.call('certificates', { user_id: s3 }, teacher).error, 'الطالب غير موجود');
 });
 
+test('إشعار كل شهادة جديدة بيفتحها، وتأكيد الحفظ من تقييم التلاوة، والمعلمة تشوف شهادات طفلها', () => {
+  const t = setup();
+  const { s3 } = twoClasses(t);
+  const teacher = t.login({ name: 'معلمة ثانية', pin: '222222' }), kid = t.login({ user_id: 'S1', pin: '1111' }), kid2 = t.login({ user_id: 'S2', pin: '2222' });
+  const certN = (tok) => t.call('notices', {}, tok).data.filter(n => n.url.startsWith('/kid/certificates/'));
+  const opens = (tok, n) => t.call('certificates', {}, tok).data.items.some(c => n.url === '/kid/certificates/?c=' + c.id);
+  // تقييم تلاوة مع تأكيد الحفظ: نجمتين + ١٠ وشهادة وإشعار بيفتحها
+  const ok = { surah: 112, mime: 'audio/webm;codecs=opus', data: webm(4000), duration: 20 };
+  const r1 = t.call('submitRecitation', ok, kid).data;
+  assert.strictEqual(t.call('recitations', {}, teacher).data.find(r => r.rec_id === r1.rec_id).confirmed, false);
+  const before = pointsOf(t, 'S1');
+  const rv = t.call('reviewRecitation', { rec_id: r1.rec_id, rating: 3, confirm: true }, teacher);
+  assert.deepStrictEqual(rv.data, { stars: 12, juz: false });
+  assert.strictEqual(pointsOf(t, 'S1'), before + 12);
+  assert.strictEqual(t.call('recitations', {}, teacher).data.find(r => r.rec_id === r1.rec_id).confirmed, true);
+  let ns = certN(kid);
+  assert.strictEqual(ns.length, 1); assert.match(ns[0].text, /سورة الإخلاص .*شهادة/); assert.ok(opens(kid, ns[0]), JSON.stringify(ns));
+  // إعادة التقييم بالتأكيد: لا نجوم ولا إشعار تاني
+  assert.deepStrictEqual(t.call('reviewRecitation', { rec_id: r1.rec_id, rating: 3, confirm: true }, teacher).data, { stars: 0, juz: false });
+  assert.strictEqual(certN(kid).length, 1);
+  // الحديث مايتأكدش كسورة، والتأكيد بيمشي على نفس مفتاح «حفظ الطلاب»
+  assert.strictEqual(t.call('confirmSurah', { user_id: 'S1', surah: 112 }, teacher).data.stars, 0, 'shared key');
+  // إتمام سورة يدوي بشهادة (بصيغة البنت)، وحديث من غير شهادة
+  const gid = t.call('addStudent', { name: 'فاطمة', pin: '1234', gender: 'f' }, teacher).data.user_id, girl = t.login({ user_id: gid, pin: '1234' });
+  assert.ok(t.call('kidAchievement', { user_id: gid, kind: 'surah', title: 'سورة الملك' }, teacher).ok);
+  assert.ok(t.call('kidAchievement', { user_id: gid, kind: 'hadith', title: 'إنما الأعمال بالنيات' }, teacher).ok);
+  ns = certN(girl); assert.strictEqual(ns.length, 1); assert.ok(opens(girl, ns[0]));
+  assert.match(ns[0].text, /أتممتِ سورة الملك .*لكِ شهادة/, ns[0].text);
+  // جزء عمّ كله: إشعار لكل سورة + إشعار الجزء
+  t.g.JUZ_AMMA.forEach(x => t.call('confirmSurah', { user_id: 'S1', surah: x[0] }, teacher));
+  
+  const all = t.g.rows_('Notices').filter(n => n.user_id === 'S1' && String(n.url).startsWith('/kid/certificates/'));
+  assert.strictEqual(all.length, t.g.JUZ_AMMA.length + 1);
+  const jn = all.find(n => /جزء عمّ كله/.test(n.text)); assert.ok(jn);
+  assert.ok(t.call('certificates', {}, kid).data.items.some(c => c.kind === 'juz' && jn.url === '/kid/certificates/?c=' + c.id));
+  // مرحلة الرحلة: الإشعار لحظة اكتمالها بس، مرة واحدة
+  const stageN = () => t.g.rows_('Notices').filter(n => n.user_id === 'S2' && /آدم إلى صالح/.test(n.text));
+  ['adam', 'idris', 'noah', 'hud', 'salih'].forEach((pid, i) => {
+    t.sheets.Lectures.appendRow(['LP' + i, 'C1', 'قصة ' + pid, '2026-11-0' + (i + 1), 'f', 60, 'published', '', 'T1', 'x', pid]);
+    assert.ok(t.call('markAttendance', { lecture_id: 'LP' + i }, kid2).ok);
+    assert.strictEqual(stageN().length, i < 4 ? 0 : 1, 'stage at ' + i);
+  });
+  t.sheets.Lectures.appendRow(['LP9', 'C1', 'قصة تانية', '2026-11-09', 'f', 60, 'published', '', 'T1', 'x', 'adam']);
+  t.call('markAttendance', { lecture_id: 'LP9' }, kid2); t.call('markAttendance', { lecture_id: 'LP4' }, kid2);
+  assert.strictEqual(stageN().length, 1, 'once');
+  const sn = certN(kid2).find(n => /آدم إلى صالح/.test(n.text)); assert.ok(sn && opens(kid2, sn));
+  // المعلمة تشوف شهادات طفل فصلها، ومش طفل فصل تاني
+  assert.strictEqual(t.call('certificates', { user_id: 'S2' }, teacher).data.items.length, 1);
+  assert.strictEqual(t.call('certificates', { user_id: gid }, teacher).data.items.length, 1);
+  assert.strictEqual(t.call('certificates', { user_id: s3 }, teacher).error, 'الطالب غير موجود');
+  // لينك إشعار مش صفحة طفل مايرجعش
+  t.g.append_('Notices', { notice_id: 'NX', user_id: 'S1', text: 'x', at: new Date().toISOString(), read: false, url: '/admin/?c=AB' });
+  assert.strictEqual(t.call('notices', {}, kid).data.find(n => n.notice_id === 'NX').url, '');
+});
+
 test('رابط الموقع في البوت: imuntaha.com من الجذر، والعنوان القديم على github.io تحت /Serah', () => {
   const t = setup();
   const sub = (o) => { if (o === null) delete t.props.SITE_ORIGIN; else t.props.SITE_ORIGIN = o; const jwt = t.g.vapidJwt_('https://fcm.googleapis.com/' + Math.random()); return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString()).sub; };

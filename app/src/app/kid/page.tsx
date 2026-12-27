@@ -72,9 +72,11 @@ export default function KidHome() {
       </BlurFade>
 
       {(notices.data ?? []).filter((x) => !hidden.includes(x.notice_id)).map((x) => {
-        // الإشعار اللي ليه صفحة (زي تقييم التلاوة) بيتداس عليه ويفتحها، وبيتعلّم مقروء
+        // الإشعار اللي ليه صفحة (تقييم التلاوة، أو شهادة جديدة بزرار «افتح شهادتك») بيتداس عليه ويفتحها، وبيتعلّم مقروء
         const href = noticeUrl(x);
-        const body = <><Bell className="mt-1 size-5 shrink-0 text-gold" aria-hidden /><span className="flex-1 font-bold leading-7"><RT text={x.text} />{href && <span className="mt-1 flex items-center gap-1 text-sm text-primary">{g("دوس هنا عشان تشوف التقييم كامل", "دوسي هنا عشان تشوفي التقييم كامل")} <ArrowLeft className="size-4" /></span>}</span></>;
+        const body = <><Bell className="mt-1 size-5 shrink-0 text-gold" aria-hidden /><span className="flex-1 font-bold leading-7"><RT text={x.text} />{href && (href.startsWith("/kid/certificates/")
+          ? <span data-testid="cert-notice-btn" className="mt-2 flex h-11 w-fit items-center gap-1.5 rounded-2xl bg-primary px-4 text-base text-primary-foreground shadow-soft">🏅 {g("افتح شهادتك", "افتحي شهادتك")} <ArrowLeft className="size-4" /></span>
+          : <span className="mt-1 flex items-center gap-1 text-sm text-primary">{g("دوس هنا عشان تشوف التقييم كامل", "دوسي هنا عشان تشوفي التقييم كامل")} <ArrowLeft className="size-4" /></span>)}</span></>;
         return (
         <div key={x.notice_id} role="status" data-testid="kid-notice" className="flex items-start gap-3 rounded-[24px] border-2 border-gold/60 bg-gold/15 p-4">
           {href ? <Link href={href} onClick={() => readNotice(x.notice_id)} data-testid="kid-notice-link" className="-m-2 flex min-w-0 flex-1 items-start gap-3 rounded-2xl p-2 transition active:scale-[0.98]">{body}</Link> : body}

@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Award, KeyRound, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { AchievementDialog, ParentCodeDialog } from "@/components/teacher/kid-extras";
 import { api, type Kid } from "@/lib/api";
 import { invalidate, useApi } from "@/hooks/use-api";
 import { AvatarPicker, BOY_AVATARS, GIRL_AVATARS, KidAvatar } from "@/components/kid/kid-avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,6 +67,7 @@ export default function StudentsPage() {
                 <div className="flex gap-2">
                   <Button variant="secondary" size="lg" className="flex-1" data-tour="students-parent" onClick={() => setParentFor(k)} aria-label={`ولي أمر ${k.name}`}><Users /> ولي الأمر</Button>
                   <Button variant="secondary" size="lg" className="flex-1" data-tour="students-ach" onClick={() => setAchFor(k)} aria-label={`إنجازات ${k.name}`}><Award /> إنجاز</Button>
+                  <Link href={`/teacher/certificates/?kid=${k.user_id}`} data-testid="kid-certs" className={cn(buttonVariants({ variant: "secondary", size: "lg" }), "flex-1")} aria-label={`شهادات ${k.name}`}>🏅 الشهادات</Link>
                 </div>
               </li>
             </BlurFade>
