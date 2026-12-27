@@ -10,11 +10,12 @@ const NOTE = `❌ غلط في آية ١: ${AYAH}\n⚠️ خلي بالك من ا
 const REC = { rec_id: "R1", user_id: "S1", name: "حبيبة", avatar: "", surah: 112, surah_name: "الإخلاص", kind: "surah", label: "سورة الإخلاص", file_id: "f1", duration_sec: 30, status: "pending", rating: 0, note: "", gender: "f", created_at: "2026-12-26T10:00:00Z" };
 const HREC = { ...REC, rec_id: "R2", kind: "hadith", label: "حديث «إنما الأعمال بالنيات»", surah: 0 };
 
-async function mock(page: Page, user: object, recs: object[]) {
+async function mock(page: Page, user: object, recs: object[], notices: object[] = []) {
   const calls: Call[] = [];
   await page.route(/script\.google\.com\/macros/, (r) => {
     const b = JSON.parse(r.request().postData() || "{}") as Call; calls.push(b);
-    const data = b.action === "recitations" || b.action === "myRecitations" ? recs : b.action === "reviewRecitation" ? { stars: 2 }
+    const data = b.action === "recitations" || b.action === "myRecitations" ? recs : b.action === "reviewRecitation" ? { stars: 2 } : b.action === "notices" ? notices.filter((n) => !calls.some((c) => c.action === "readNotice" && c.notice_id === (n as { notice_id: string }).notice_id)) : b.action === "readNotice" ? true
+      : b.action === "kidReleases" ? [{ zikr_id: "kalima", note: "", file_id: "", file_kind: "", file_name: "", released_at: "x" }, { zikr_id: "niyyah", note: "", file_id: "", file_kind: "", file_name: "", released_at: "x" }]
       : b.action === "inbox" ? { unread: 0, messages: [], anns: [], annUnread: 0, ver: "v" } : b.action === "me" ? { points: 0, attended: [], rank: 1, total: 1 }
       : b.action === "tourGet" ? { progress: { hidden: true, welcomed: true, done: [], skipped: [], current: "" } } : b.action === "classes" ? [] : [];
     return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, data }) });
@@ -121,4 +122,37 @@ test("رابط غلط ما يبوّظش الشاشة، والكبار بترتي
   await expect(sel).not.toHaveValue("67"); // الرابط للأطفال بس
   const opts = await sel.locator("option").allTextContents();
   expect(opts.slice(0, 2)).toEqual(["١. سورة الفاتحة", "٢. سورة البقرة"]);
+});
+
+test("إشعار التقييم: الضغط عليه بيفتح التلاوة نفسها وبيتعلّم مقروء، والقديم من غير رابط برضه بيفتح الصفحة", async ({ page }) => {
+  const recs = [REC, { ...REC, rec_id: "R7", status: "reviewed", rating: 3, note: NOTE, q_surah: 67, q_ayah: 5, q_name: "الملك" }, { ...REC, rec_id: "R8", surah: 113, surah_name: "الفلق", label: "سورة الفلق" }];
+  const notices = [
+    { notice_id: "N1", text: "المعلمة سمعت تلاوتك لسورة الملك ⭐⭐⭐ — ما شاء الله", at: "x", url: "/kid/recite/#rec-R7" },
+    { notice_id: "N2", text: "المعلمة سمعت تلاوتك لسورة الفلق ⭐⭐", at: "x" },
+    { notice_id: "N3", text: "تم تصحيح سؤال في اختبار", at: "x" },
+    { notice_id: "N4", text: "المعلمة سمعت تسميعك لحديث «الكلمة الطيبة»", at: "x", url: "/kid/hadith/#h-kalima" },
+    { notice_id: "N5", text: "إشعار غريب", at: "x", url: "https://evil.com/" },
+  ];
+  const calls = await mock(page, KID, recs, notices);
+  // كتير من التلاوات عشان الصفحة تبقى طويلة والتلاوة المطلوبة تحت
+  await page.goto("/Serah/kid/");
+  const items = page.getByTestId("kid-notice");
+  await expect(items).toHaveCount(5);
+  await expect(items.nth(2).getByTestId("kid-notice-link")).toHaveCount(0); // مالوش صفحة
+  await expect(items.nth(4).getByTestId("kid-notice-link")).toHaveCount(0); // رابط بره المنصة بيتجاهل
+  await expect(items.nth(1).getByTestId("kid-notice-link")).toHaveAttribute("href", "/Serah/kid/recite/");
+  await items.nth(0).getByTestId("kid-notice-link").click();
+  await expect(page).toHaveURL(/\/kid\/recite\/$/);
+  const target = page.locator("#rec-R7");
+  await expect(target).toBeInViewport();
+  await expect(target).toHaveAttribute("data-flash", "on");
+  await expect(target.getByTestId("review-note")).toBeVisible();
+  expect(calls.some((c) => c.action === "readNotice" && c.notice_id === "N1")).toBe(true);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+  // تسميع الحديث: بيفتح الحديث نفسه
+  await page.goto("/Serah/kid/");
+  await page.getByTestId("kid-notice").filter({ hasText: "تسميعك" }).getByTestId("kid-notice-link").click();
+  await expect(page).toHaveURL(/\/kid\/hadith\/$/);
+  await expect(page.locator("#h-kalima")).toBeInViewport();
+  expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 });

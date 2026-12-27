@@ -21,7 +21,8 @@ const SCHEMA = {
   Assignments:  ['assignment_id', 'class_id', 'lecture_id', 'title', 'details', 'due', 'created_at', 'prophet_id', 'created_by', 'helpers'],
   Submissions:  ['sub_id', 'assignment_id', 'user_id', 'status', 'at', 'reviewed_by', 'reviewed_at'],
   // إشعارات داخل المنصة للطفل (مثل: تصحيح سؤال في اختبار حلّه)
-  Notices:      ['notice_id', 'user_id', 'text', 'at', 'read'],
+  // url: صفحة في حساب الطفل بتتفتح لما يدوس على الإشعار (اختياري)
+  Notices:      ['notice_id', 'user_id', 'text', 'at', 'read', 'url'],
   Points:       ['user_id', 'points', 'reason', 'at'],
   Suggestions:  ['id', 'from_user', 'role', 'text', 'audio_file_id', 'status', 'at', 'reply', 'reply_by', 'reply_at'],
   // رسائل المنتهى: من المطوّر/الأدمن لجمهور (الكل، دور، فصل، شخص)، وقراءتها لكل مستخدم
@@ -1124,7 +1125,7 @@ const ACTIONS = {
 
   // إشعارات الطفل غير المقروءة (أحدثها أولًا)
   notices: (p, me) => rows_('Notices').filter(n => n.user_id === me.user_id && !truthy_(n.read))
-    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20).map(n => ({ notice_id: n.notice_id, text: n.text, at: n.at })),
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20).map(n => ({ notice_id: n.notice_id, text: n.text, at: n.at, url: /^\/kid\/[a-z-]+\/(#[a-z0-9_-]{1,60})?$/i.test(String(n.url || '')) ? String(n.url) : '' })),
 
   readNotice: (p, me) => {
     const n = rows_('Notices').find(x => x.notice_id === String(p.notice_id || '') && x.user_id === me.user_id);
@@ -3659,7 +3660,10 @@ Object.assign(ACTIONS, {
       if (qs && isH) throw new Error('زرار المراجعة للسور بس');
       update_('Recitations', 'rec_id', r.rec_id, { status: 'reviewed', rating, note, reviewed_by: me.user_id, reviewed_at: now_(), q_surah: qs || '', q_ayah: qs && qa ? qa : '' });
       const first = awardOnce_('rc:' + r.rec_id, r.user_id, 'recite', o.label, RECITE_STARS, isH ? 'تسميع ' + o.label : 'تلاوة ' + o.label, me.user_id);
-      if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: (isH ? 'المعلمة سمعت تسميعك ل' + o.label : 'المعلمة سمعت تلاوتك لسورة ' + o.surah_name) + ' ' + '⭐'.repeat(rating) + (note ? ' — ' + note : ''), at: now_(), read: false });
+      // الإشعار: أول سطر من الملاحظة بس (الملاحظة كاملة في صفحة التلاوة)، والضغط عليه بيفتح التلاوة نفسها
+      const line = note.split('\n').find(l => l.trim()) || '', brief = line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/, '') + '…' : line;
+      if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: (isH ? 'المعلمة سمعت تسميعك ل' + o.label : 'المعلمة سمعت تلاوتك لسورة ' + o.surah_name) + ' ' + '⭐'.repeat(rating) + (brief ? ' — ' + brief : ''), at: now_(), read: false,
+        url: isH ? '/kid/hadith/#h-' + String(r.ref || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) : '/kid/recite/#rec-' + r.rec_id });
       return { stars: first ? RECITE_STARS : 0 };
     });
   },

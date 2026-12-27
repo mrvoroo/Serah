@@ -161,6 +161,14 @@ g.staffNotify_(urow('KID1'), 'rec', 'رفع تلاوة سورة الفاتحة',
 g.staffNotify_(urow('KID2'), 'sug', 'بعتت اقتراح: عايزين قصة سيدنا يونس', '/teacher/suggestions/', '');
 g.staffNotify_(urow('KID3'), 'rec', 'سمّع حديث «الكلمة الطيبة صدقة»', '/teacher/recitations/', '');
 
+// ===== تلاوات للتجربة: زيد (مستنية تقييم) وحبيبة (متقيّمة وفيها زرار «راجع مع الشيخ») =====
+mockFiles.demorec1 = { bytes: fs.readFileSync(path.join(__dirname, '..', 'tests', 'fixtures', 'voice.ogg')), mime: 'audio/ogg' };
+mockFiles.demorec2 = mockFiles.demorec1;
+g.append_('Recitations', { rec_id: 'RC1', user_id: 'KID1', class_id: 'C1', surah: 112, file_id: 'demorec1', mime: 'audio/ogg', duration_sec: 3, status: 'pending', rating: '', note: '', reviewed_by: '', reviewed_at: '', created_at: now, kind: 'surah', ref: '', title: '' });
+g.append_('Recitations', { rec_id: 'RC2', user_id: 'KID2', class_id: 'C1', surah: 113, file_id: 'demorec2', mime: 'audio/ogg', duration_sec: 3, status: 'reviewed', rating: 3,
+  note: 'ما شاء الله، تلاوة جميلة 🌟\n❌ غلط في آية ٢: مِن شَرِّ مَا خَلَقَ\n⚠️ خلي بالك من المد\n✅ الحفظ ممتاز', reviewed_by: 'ADM1', reviewed_at: now, created_at: now, kind: 'surah', ref: '', title: '', q_surah: 113, q_ayah: 2 });
+g.append_('Notices', { notice_id: 'NDEMO1', user_id: 'KID2', text: 'المعلمة سمعت تلاوتك لسورة الفلق ⭐⭐⭐ — ما شاء الله، تلاوة جميلة 🌟', at: now, read: false, url: '/kid/recite/#rec-RC2' });
+
 const md = `# حسابات تجريبية (localhost فقط)
 
 > خادم تجريبي على جهازك (\`backend/dev/mock-server.js\`) — **ليست حسابات حقيقية** ولا تصل للشيت. كل شيء يرجع لأوله عند إعادة تشغيله، والكود الجديد يتغير كل تشغيل.

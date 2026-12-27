@@ -1,5 +1,6 @@
 "use client";
 import { Award, Lightbulb } from "lucide-react";
+import { useHashScroll } from "@/hooks/use-hash-scroll";
 import { RT } from "@/components/religious-text";
 import { Icon3D } from "@/components/icon3d";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +21,7 @@ export function KidHadith() {
   const ach = useApi<Achievement[]>("myAchievements");
   const hydrated = useHydrated(), kid = hydrated && session.user()?.role === "student";
   const recs = useApi<Recitation[]>("myRecitations", {}, { enabled: kid });
+  useHashScroll(!!data && (!kid || !!recs.data));
   const mine = Array.isArray(recs.data) ? recs.data : [];
   const rel = Array.isArray(data) ? data : [];
   const byId = new Map(rel.map((r) => [r.zikr_id, r]));
@@ -58,7 +60,7 @@ export function KidHadith() {
             {list.map((h) => {
               const r = byId.get(h.id)!, done = done_(h);
               return (
-                <li key={h.id} data-testid="hadith-card" className={cn("rounded-[28px] border bg-card p-4 shadow-soft", done && "border-amber-400/70")}>
+                <li key={h.id} id={`h-${h.id}`} data-testid="hadith-card" className={cn("scroll-mt-24 rounded-[28px] border bg-card p-4 shadow-soft transition-shadow duration-700 data-[flash=on]:ring-4 data-[flash=on]:ring-gold", done && "border-amber-400/70")}>
                   <div className="flex items-start justify-between gap-2">
                     <h2 className="font-heading text-lg font-extrabold">{h.title}</h2>
                     {done && <span className="shrink-0 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">🏅 {g("حفظته", "حفظتِه")}</span>}

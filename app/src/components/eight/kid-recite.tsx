@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { NoteText, ReviewLink } from "@/components/eight/review-note";
+import { useHashScroll } from "@/hooks/use-hash-scroll";
 import { readyElement } from "@/lib/audio-load";
 import { toast } from "sonner";
 import { Loader2, Mic, Send, Square, Trash2 } from "lucide-react";
@@ -74,6 +75,7 @@ export function useRecorder() {
 
 export function KidRecite() {
   const mine = useApi<Recitation[]>("myRecitations");
+  useHashScroll(!!mine.data);
   const [surah, setSurah] = useState(112);
   const { rec, state, sec, start, stop, send: sendRec } = useRecorder();
   const send = async () => {
@@ -127,7 +129,7 @@ export function KidRecite() {
       ) : (
         <ul className="flex flex-col gap-3">
           {list.map((r) => (
-            <li key={r.rec_id} data-testid="my-rec" className="flex flex-col gap-2 rounded-[24px] border bg-card p-4 shadow-soft">
+            <li key={r.rec_id} id={`rec-${r.rec_id}`} data-testid="my-rec" className="flex scroll-mt-24 flex-col gap-2 rounded-[24px] border bg-card p-4 shadow-soft transition-shadow duration-700 data-[flash=on]:ring-4 data-[flash=on]:ring-gold">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-heading text-lg font-extrabold">{r.label || `سورة ${r.surah_name}`}</p>
                 <span className={cn("rounded-full px-3 py-1 text-xs font-bold", r.status === "reviewed" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-secondary text-muted-foreground")}>
@@ -165,7 +167,7 @@ export function HadithRecorder({ id, title, mine, onSent }: { id: string; title:
   return (
     <div className="mt-3 flex flex-col gap-2" data-testid="hadith-rec">
       {reviewed && !open && (
-        <p className="rounded-2xl bg-emerald-500/10 p-3 text-sm leading-7">🎙️ المعلمة سمعت تسميعك {"⭐".repeat(last.rating)}{last.note && <> — {last.note}</>}</p>
+        <div className="rounded-2xl bg-emerald-500/10 p-3 text-sm leading-7"><p className="font-bold">🎙️ المعلمة سمعت تسميعك {"⭐".repeat(last.rating)}</p>{last.note && <NoteText text={last.note} />}</div>
       )}
       {!open ? (
         pending ? (
