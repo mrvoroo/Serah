@@ -4,6 +4,7 @@ import { Play, RefreshCw } from "lucide-react";
 import { driveAudio, loadMediaConfig, mediaKey } from "@/lib/api";
 import { frameOf, thumbOf, type LearnVideo } from "@/lib/learn";
 import { cn } from "@/lib/utils";
+import { FullscreenBox } from "@/components/fullscreen-box";
 
 const subscribe = (fn: () => void) => { window.addEventListener("serah-media", fn); return () => window.removeEventListener("serah-media", fn); };
 
@@ -32,7 +33,7 @@ export function LearnPlayer({ v, className, onPlay }: { v: Pick<LearnVideo, "kin
   const native = canNative && !frame;
   return (
     <div className="flex flex-col gap-2">
-      <div className={cn("relative aspect-video w-full overflow-hidden rounded-[24px] border bg-black shadow-soft", className)}>
+      <FullscreenBox show={go} className={cn("relative aspect-video w-full overflow-hidden rounded-[24px] border bg-black shadow-soft", className)}>
         {!go ? (
           <button type="button" onClick={() => { setGo(true); onPlay?.(); }} aria-label={`تشغيل ${v.title}`} className="group absolute inset-0">
             <Thumb v={v} />
@@ -51,7 +52,7 @@ export function LearnPlayer({ v, className, onPlay }: { v: Pick<LearnVideo, "kin
             sandbox="allow-scripts allow-same-origin allow-presentation"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="size-full" />
         )}
-      </div>
+      </FullscreenBox>
       {go && canNative && (
         <button type="button" onClick={() => setFrame((f) => !f)} className="flex h-11 w-fit items-center gap-2 rounded-xl px-3 text-sm font-bold text-muted-foreground hover:bg-secondary"><RefreshCw className="size-4" /> الفيديو مش شغال؟ جرّب مشغّل تاني</button>
       )}

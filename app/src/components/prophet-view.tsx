@@ -11,6 +11,7 @@ import { ProphetBio } from "@/components/prophet/prophet-bio";
 import { ImageGallery } from "@/components/prophet/image-gallery";
 import { cn } from "@/lib/utils";
 import { RT } from "@/components/religious-text";
+import { FullscreenBox } from "@/components/fullscreen-box";
 
 // صفحة النبي: البطاقة الرئيسية، ثم الرمز التفاعلي والنبذة (من المحتوى المراجَع)، ثم العناصر بالترتيب
 // (نص، صوت، فيديوهات يوتيوب، والصور مجمّعة في معرض صغير مكان أول صورة) ثم المحاضرات عنه
@@ -18,16 +19,18 @@ import { RT } from "@/components/religious-text";
 
 export function YouTube({ id, title }: { id: string; title?: string }) {
   return (
-    <div className="relative aspect-video overflow-hidden rounded-2xl bg-black">
-      <iframe
-        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`}
-        title={title || "فيديو"}
-        loading="lazy"
-        allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allowFullScreen
-        className="absolute inset-0 size-full border-0"
-      />
+    <div className="flex flex-col gap-2">
+      <FullscreenBox className="relative aspect-video overflow-hidden rounded-2xl bg-black">
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`}
+          title={title || "فيديو"}
+          loading="lazy"
+          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+          className="absolute inset-0 size-full border-0"
+        />
+      </FullscreenBox>
     </div>
   );
 }
