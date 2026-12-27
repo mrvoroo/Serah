@@ -129,5 +129,7 @@ export type QuizResults = {
 export type SubStatus = "" | "done" | "approved" | "returned";
 export type Assignment = { assignment_id: string; title: string; details: string; due: string; prophet_id: string; lecture_id: string; created_at: string; status?: SubStatus; kids?: number; done?: number; approved?: number;
   can_manage?: boolean; helpers?: string[]; created_by?: string; created_by_name?: string };
-export type Notice = { notice_id: string; text: string; at: string };
+export type Notice = { notice_id: string; text: string; at: string; url?: string };
+// الإشعارات القديمة (قبل ما يبقى ليها رابط): تقييم التلاوة أو التسميع بيفتح صفحته
+export const noticeUrl = (n: Notice) => (n.url && /^\/kid\/[a-z-]+\/(#[a-z0-9_-]+)?$/i.test(n.url) ? n.url : /سمعت تلاوتك/.test(n.text) ? "/kid/recite/" : /سمعت تسميعك/.test(n.text) ? "/kid/hadith/" : "");
 export type AssignmentStatus = { assignment: Assignment; kids: { user_id: string; name: string; avatar: string; status: SubStatus; at: string }[] };

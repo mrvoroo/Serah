@@ -6,7 +6,6 @@ import { Icon3D } from "@/components/icon3d";
 import { KidAvatar } from "@/components/kid/kid-avatar";
 import { AudioPlayer } from "@/components/audio-player";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRequireRole } from "@/components/kid/kid-shell";
@@ -16,6 +15,7 @@ import { invalidate, useApi } from "@/hooks/use-api";
 import { api, fmtDate, type Kid } from "@/lib/api";
 import { HADITH_ORDER, RATING, ar, hadithById, surahName, type Achievement, type Garden, type Recitation } from "@/lib/eight";
 import { cn } from "@/lib/utils";
+import { NoteEditor, NoteText, QuranLinkField, ayahOk, toNum } from "@/components/eight/review-note";
 
 const norm = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
 
@@ -128,7 +128,7 @@ export function TeacherRecitations() {
   const scope = useClassScope();
   const params = scope.class_id ? { class_id: scope.class_id } : {};
   const { data, loading, error, reload } = useApi<Recitation[]>("recitations", params, { enabled: !!me && scope.ready });
-  const [edit, setEdit] = useState<{ r: Recitation; rating: number; note: string } | null>(null);
+  const [edit, setEdit] = useState<{ r: Recitation; rating: number; note: string; q: { on: boolean; surah: number; ayah: string } } | null>(null);
   const [busy, setBusy] = useState(false);
   const list = Array.isArray(data) ? data : [];
   const pending = list.filter((r) => r.status === "pending").length;
@@ -136,7 +136,7 @@ export function TeacherRecitations() {
     if (!edit) return;
     setBusy(true);
     try {
-      const r = await api<{ stars: number }>("reviewRecitation", { rec_id: edit.r.rec_id, rating: edit.rating, note: edit.note });
+      const r = await api<{ stars: number }>("reviewRecitation", { rec_id: edit.r.rec_id, rating: edit.rating, note: edit.note, ...(edit.q.on && edit.r.kind !== "hadith" ? { q_surah: edit.q.surah, q_ayah: edit.q.ayah ? toNum(edit.q.ayah) : 0 } : {}) });
       toast.success(r.stars ? `تم ⭐ نجمتان لـ${edit.r.name}` : "تم حفظ التقييم");
       setEdit(null); invalidate("recitations"); await reload();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -166,9 +166,10 @@ export function TeacherRecitations() {
                 <span className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-bold", r.status === "pending" ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300")}>{r.status === "pending" ? "جديدة" : `${"⭐".repeat(r.rating)} ${RATING[r.rating]}`}</span>
               </div>
               <AudioPlayer id={r.file_id} />
-              {r.note && <p className="text-sm text-muted-foreground">ملاحظتك: {r.note}</p>}
+              {r.note && <details className="rounded-2xl bg-secondary/40 px-3 py-2 text-sm [&_summary::-webkit-details-marker]:hidden"><summary className="cursor-pointer list-none font-bold text-muted-foreground">ملاحظتك ({r.note.split("\n").length.toLocaleString("ar-EG")} سطر) ▾</summary><NoteText text={r.note} className="mt-1 text-foreground" /></details>}
+              {!!r.q_surah && <p className="text-xs font-bold text-primary">📖 زرار مراجعة: سورة {r.q_name}{(r.q_ayah ?? 0) > 1 ? ` من آية ${ar(r.q_ayah ?? 0)}` : ""}</p>}
               <div className="flex gap-2">
-                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" data-tour="recite-review" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
+                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" data-tour="recite-review" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note, q: { on: !!r.q_surah, surah: r.q_surah || r.surah || 1, ayah: r.q_ayah && r.q_ayah > 1 ? String(r.q_ayah) : "" } })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
                 <Button variant="ghost" size="lg2" className="text-destructive" onClick={() => void del(r)}>حذف</Button>
               </div>
             </li>
@@ -176,8 +177,8 @@ export function TeacherRecitations() {
         </ul>
       )}
       <Dialog open={!!edit} onOpenChange={(o) => !o && !busy && setEdit(null)}>
-        <DialogContent className="rounded-[28px] sm:max-w-sm">
-          <DialogHeader><DialogTitle>{edit?.r.name} — {edit?.r.label || `سورة ${edit?.r.surah_name}`}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي ملاحظة لطيفة (تظهر للطفل)</DialogDescription></DialogHeader>
+        <DialogContent className="max-h-[92svh] overflow-y-auto rounded-[28px] p-4 sm:max-w-lg sm:p-6">
+          <DialogHeader><DialogTitle>{edit ? `${edit.r.name} — ${edit.r.label || `سورة ${edit.r.surah_name}`}` : "تقييم التلاوة"}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي كل الملاحظات والأخطاء (تظهر للطفل)</DialogDescription></DialogHeader>
           {edit && (
             <div className="grid gap-3">
               <div className="flex gap-2" role="radiogroup" aria-label="التقييم">
@@ -188,10 +189,11 @@ export function TeacherRecitations() {
                   </button>
                 ))}
               </div>
-              <Textarea value={edit.note} maxLength={300} rows={3} onChange={(e) => setEdit({ ...edit, note: e.target.value })} placeholder="مثال: ما شاء الله، انتبه لمدّ «الضالين»" aria-label="الملاحظة" />
+              <NoteEditor value={edit.note} onChange={(note) => setEdit((x) => (x ? { ...x, note } : x))} gender={edit.r.gender} />
+              {edit.r.kind !== "hadith" && <QuranLinkField on={edit.q.on} surah={edit.q.surah} ayah={edit.q.ayah} onChange={(q) => setEdit((x) => (x ? { ...x, q } : x))} />}
             </div>
           )}
-          <DialogFooter><Button variant="hero" size="lg2" data-tour="recite-save" disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} حفظ</Button></DialogFooter>
+          <DialogFooter className="sticky -bottom-4 -mx-4 border-t bg-popover/95 px-4 py-3 backdrop-blur sm:-bottom-6 sm:-mx-6 sm:px-6"><Button variant="hero" size="lg2" className="w-full sm:w-auto" data-tour="recite-save" disabled={busy || !!(edit?.q.on && !ayahOk(edit.q.surah, edit.q.ayah))} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />} حفظ</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -2079,13 +2079,39 @@ test('تسجيل التلاوة: نوع وبصمة وحجم ومدة، وحد ا
   assert.strictEqual(t.call('reviewRecitation', { rec_id: r1.data.rec_id, rating: 3, note: 'ما شاء الله' }, teacher).data.stars, 2);
   assert.strictEqual(t.call('reviewRecitation', { rec_id: r1.data.rec_id, rating: 2 }, teacher).data.stars, 0, 'stars once');
   assert.strictEqual(pointsOf(t, 'S1') - before, 2);
-  assert.match(t.call('notices', {}, kid).data[0].text, /سمعت تلاوتك لسورة الإخلاص/);
+  const nt = t.call('notices', {}, kid).data[0];
+  assert.match(nt.text, /سمعت تلاوتك لسورة الإخلاص ⭐⭐⭐ — ما شاء الله$/);
+  assert.strictEqual(nt.url, '/kid/recite/#rec-' + r1.data.rec_id, 'tapping opens the recitation');
   const mine = t.call('myRecitations', {}, kid).data.find(r => r.rec_id === r1.data.rec_id);
   assert.deepStrictEqual([mine.status, mine.rating, mine.note], ['reviewed', 2, '']);
+  // الملاحظة الطويلة بسطورها، والتشكيل وعلامات المصحف زي ما هي، وزرار «راجع مع الشيخ»
+  const rev = (p) => t.call('reviewRecitation', Object.assign({ rec_id: r1.data.rec_id, rating: 2 }, p), teacher);
+  const ayah = 'قُلۡ هُوَ ٱللَّهُ أَحَدٌ';
+  const long = ['❌ آية ١: ' + ayah, '⚠️ المد في «ٱلصَّمَدُ»', '', '✅ الحفظ ممتاز'].join('\r\n') + ' '.repeat(5) + '\n' + 'ب'.repeat(4800);
+  assert.ok(rev({ note: long, q_surah: 112, q_ayah: 2 }).ok);
+  let m2 = t.call('myRecitations', {}, kid).data.find(r => r.rec_id === r1.data.rec_id);
+  assert.ok(m2.note.startsWith('❌ آية ١: ' + ayah + '\n⚠️ المد في «ٱلصَّمَدُ»\n\n✅ الحفظ ممتاز\nبب'), 'lines and Quranic marks kept');
+  assert.ok(m2.note.length > 4800 && !m2.note.includes('\r'));
+  assert.deepStrictEqual([m2.q_surah, m2.q_ayah, m2.q_name], [112, 2, 'الإخلاص']);
+  assert.match(rev({ note: 'ب'.repeat(5001) }).error, /طويلة/);
+  assert.match(rev({ q_surah: 115 }).error, /سورة صحيحة/); assert.match(rev({ q_surah: 1.5 }).error, /سورة صحيحة/);
+  assert.match(rev({ q_surah: 112, q_ayah: 5 }).error, /من ١ لـ 4/); assert.match(rev({ q_ayah: 3 }).error, /مش موجود/);
+  assert.ok(rev({ note: '=HYPERLINK("x")', q_surah: 2, q_ayah: 286 }).ok);
+  m2 = t.call('myRecitations', {}, kid).data.find(r => r.rec_id === r1.data.rec_id);
+  assert.deepStrictEqual([m2.note, m2.q_surah, m2.q_ayah, m2.q_name], ['=HYPERLINK("x")', 2, 286, 'البقرة']);
+  assert.ok(rev({ q_surah: 67 }).ok); m2 = t.call('myRecitations', {}, kid).data.find(r => r.rec_id === r1.data.rec_id);
+  assert.deepStrictEqual([m2.q_surah, m2.q_ayah], [67, 0], 'whole surah');
+  assert.ok(rev({}).ok); m2 = t.call('myRecitations', {}, kid).data.find(r => r.rec_id === r1.data.rec_id);
+  assert.deepStrictEqual([m2.q_surah, m2.q_ayah, m2.q_name], [0, 0, ''], 'button removed');
   assert.strictEqual(t.call('deleteRecitation', { rec_id: r1.data.rec_id }, kid).error, 'سمعته المعلمة، لا يمكن حذفه');
   assert.strictEqual(t.call('deleteRecitation', { rec_id: r1.data.rec_id }, kid2).error, 'التسجيل غير موجود');
   assert.ok(t.call('deleteRecitation', { rec_id: r1.data.rec_id }, teacher).ok);
   assert.ok(t.call('submitRecitation', ok, kid).ok, 'room after review');
+  // تقييم أول مرة بملاحظة طويلة: الإشعار فيه أول سطر بس، ومقصوص على كلمة
+  const r9 = t.call('myRecitations', {}, kid).data.find(r => r.status === 'pending');
+  assert.ok(t.call('reviewRecitation', { rec_id: r9.rec_id, rating: 1, note: '\n\n' + 'كلمة '.repeat(40) + '\nسطر تاني مش في الإشعار' }, teacher).ok);
+  const n9 = t.call('notices', {}, kid).data.find(n => n.url === '/kid/recite/#rec-' + r9.rec_id);
+  assert.ok(n9 && n9.text.endsWith('كلمة…') && !n9.text.includes('سطر تاني') && n9.text.length < 160, JSON.stringify(n9));
   // تلاوة طفل لا تُرفق صوتًا لذكر أو دعاء (وإلا يسمعها الفصل كله)
   const other = t.call('myRecitations', {}, kid).data[0].file_id;
   assert.strictEqual(t.call('saveRelease', { kind: 'dua', item_id: 'sleep', classes: ['C1'], file_id: other, file_kind: 'audio' }, admin).error, 'الملف غير صالح');
@@ -2735,6 +2761,8 @@ test('جرس الكادر: تلاوة وحديث الطفل يوصلوا لمع�
   assert.match(t.call('staffNotices', {}, teacher).data.items[0].text, /سمّع حديث/);
   const before = pointsOf(t, 'S1');
   assert.strictEqual(t.call('reviewRecitation', { rec_id: hr.data.rec_id, rating: 3 }, teacher).data.stars, 2);
+  assert.match(t.call('reviewRecitation', { rec_id: hr.data.rec_id, rating: 3, q_surah: 1 }, teacher).error, /للسور بس/, 'no Quran button on hadith');
+  assert.match(t.call('notices', {}, kid).data.find(n => /تسميعك/.test(n.text)).url, /^\/kid\/hadith\/#h-[a-z0-9_-]+$/i);
   assert.strictEqual(pointsOf(t, 'S1') - before, 2);
   assert.match(t.call('notices', {}, kid).data[0].text, /سمعت تسميعك لحديث/);
 });

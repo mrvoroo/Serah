@@ -4,11 +4,12 @@ import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play, Rota
 import { Icon3D } from "@/components/icon3d";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  RECITERS, arNum, ayahAudio, fixMode, hasBasmala, loadPrefs, savePrefs, surahList, surahText,
-  type Ayah, type QuranPrefs, type SurahInfo,
+  RECITERS, arNum, ayahAudio, fixMode, hasBasmala, loadPrefs, savePrefs, surahText,
+  type Ayah, type QuranPrefs,
 } from "@/lib/quran";
 import { cn } from "@/lib/utils";
 import { SurahName } from "@/components/religious-text";
+import { KID_ORDER, SURAHS, surahRef } from "@/lib/surahs";
 import { g } from "@/lib/kid-text";
 
 // القرآن للأطفال: المصحف المعلّم (الشيخ يقرأ والأطفال يرددون) أو «دورك تقرأ» (الشيخ يقرأ ثم سكوت يقرأ فيه الطفل)
@@ -30,11 +31,21 @@ function Chip({ on, onClick, children, label }: { on: boolean; onClick: () => vo
 const pressKey = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 
 // staff: شاشة المعلمات — قراءة واستماع بتلاوة الحصري أو المنشاوي المرتّلة، بنفس التنقل بالصفحات والآيات، بدون أوضاع الأطفال
-export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
-  const [prefs, setPrefs] = useState<QuranPrefs>(() => loadPrefs(staff));
-  const [list, setList] = useState<SurahInfo[] | null>(null);
+export function QuranReader({ staff = false, open = null }: { staff?: boolean; open?: { surah: number; ayah: number } | null } = {}) {
+  const [link] = useState(() => (staff ? null : open));
+  const [prefs, setPrefs] = useState<QuranPrefs>(() => {
+    const p = loadPrefs(staff);
+    if (!link) return p;
+    const next = { ...p, surah: link.surah, ayah: link.ayah, page: 0 };
+    savePrefs(next, staff);
+    return next;
+  });
+  // الرابط اتطبّق: نشيله من شريط العنوان عشان التحديث ما يرجّعش الطفل لنفس المكان كل مرة
+  useEffect(() => { if (link) window.history.replaceState(null, "", window.location.pathname); }, [link]);
+  const [linkNote, setLinkNote] = useState(!!link);
+  // القايمة: الأطفال يبدأوا بالفاتحة وبعدها جزء عمّ من الناس طالع، والكبار بترتيب المصحف
+  const list = staff ? SURAHS : KID_ORDER;
   const [ayahs, setAyahs] = useState<Ayah[] | null>(null);
-  const [listError, setListError] = useState("");
   const [textError, setTextError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -52,7 +63,7 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
 
   const reciter = RECITERS.find((r) => r.id === prefs.reciter) ?? RECITERS[0];
   const total = ayahs?.length ?? 0;
-  const surahName = (list?.find((s) => s.number === prefs.surah)?.name ?? "").replace(/^سُورَةُ\s*/, "");
+  const surahName = surahRef(prefs.surah)?.name ?? "";
   const active = phase !== "idle";
 
   // صفحات السورة في المصحف
@@ -64,7 +75,6 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
 
   const update = useCallback((patch: Partial<QuranPrefs>) => setPrefs((p) => { const next = { ...p, ...patch }; savePrefs(next, staff); return next; }), [staff]);
 
-  useEffect(() => { surahList().then((l) => { setList(l); setListError(""); }).catch((e) => setListError(e.message)); }, [retry]);
   useEffect(() => {
     let alive = true;
     surahText(prefs.surah).then((a) => { if (alive) { setAyahs(a); setTextError(""); } }).catch((e) => alive && setTextError(e.message));
@@ -158,7 +168,7 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
 
   const resume = prefs.ayah > 1 && phase === "idle" && current === prefs.ayah;
   const label = current === BASMALA ? "البسملة" : `آية ${arNum(current)} من ${arNum(total)}`;
-  const error = textError || audioError || (listError && !list ? listError : "");
+  const error = textError || audioError;
   const now = (n: number) => active && phase !== "done" && n === current;
 
   return (
@@ -171,13 +181,20 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
         <div><h1 className="font-heading text-2xl font-extrabold">القرآن الكريم</h1><p className="text-sm text-muted-foreground">{staff ? "قراءة واستماع بتلاوة مرتّلة" : g("استمع واقرأ مع الشيخ", "استمعي واقرئي مع الشيخ")}</p></div>
       </div>
 
+      {link && linkNote && (
+        <div role="status" data-testid="review-link" className="flex items-start gap-3 rounded-[24px] border-2 border-gold/60 bg-gold/15 p-4">
+          <span aria-hidden className="text-2xl">📖</span>
+          <p className="flex-1 font-bold leading-8">المعلمة {g("عايزاك تراجع", "عايزاكِ تراجعي")} سورة {surahRef(link.surah)?.name}{link.ayah > 1 ? ` من آية ${arNum(link.ayah)}` : ""} مع الشيخ. {g("دوس", "دوسي")} ▶ تحت {g("وابدأ", "وابدئي")}.</p>
+          <button type="button" aria-label="تمام" onClick={() => setLinkNote(false)} className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-bold">✕</button>
+        </div>
+      )}
       <section aria-label="الاختيارات" className="flex flex-col gap-3 rounded-[28px] border bg-card p-3 shadow-soft">
         <div className="flex items-end gap-2">
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-bold">
             السورة
             <select value={prefs.surah} onChange={(e) => change({ surah: Number(e.target.value) })} aria-label="السورة"
               className="h-12 rounded-2xl border bg-background px-3 text-base">
-              {(list ?? [{ number: prefs.surah, name: surahName || "…", ayahs: 0 }]).map((s) => <option key={s.number} value={s.number}>{arNum(s.number)}. {s.name}</option>)}
+              {list.map((s) => <option key={s.n} value={s.n}>{arNum(s.n)}. سورة {s.name}</option>)}
             </select>
           </label>
           <button type="button" aria-expanded={showSettings} aria-controls="quran-settings" onClick={() => setShowSettings((v) => !v)}
@@ -225,8 +242,8 @@ export function QuranReader({ staff = false }: { staff?: boolean } = {}) {
       {error && (
         <div role="alert" className="flex flex-col items-center gap-2 rounded-[24px] border bg-card p-4 text-center font-bold text-destructive">
           {error}
-          {(textError || (listError && !list)) && (
-            <button type="button" onClick={() => { setTextError(""); setListError(""); setRetry((n) => n + 1); }}
+          {textError && (
+            <button type="button" onClick={() => { setTextError(""); setRetry((n) => n + 1); }}
               className="flex h-10 items-center gap-1 rounded-full bg-secondary px-4 text-foreground"><RotateCw className="size-4" /> {g("حاول مرة أخرى", "حاولي مرة أخرى")}</button>
           )}
         </div>

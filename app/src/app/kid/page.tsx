@@ -3,7 +3,7 @@ import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
 import { ArrowLeft, Bell, Play, X } from "lucide-react";
 import { useState } from "react";
-import { api, session, fmtDate, type Assignment, type Lecture, type Me, type Notice, type Quiz } from "@/lib/api";
+import { api, session, fmtDate, noticeUrl, type Assignment, type Lecture, type Me, type Notice, type Quiz } from "@/lib/api";
 import { RT } from "@/components/religious-text";
 import { invalidate, useApi } from "@/hooks/use-api";
 import { KidBuddy } from "@/components/kid-buddy";
@@ -71,13 +71,17 @@ export default function KidHome() {
         </section>
       </BlurFade>
 
-      {(notices.data ?? []).filter((x) => !hidden.includes(x.notice_id)).map((x) => (
+      {(notices.data ?? []).filter((x) => !hidden.includes(x.notice_id)).map((x) => {
+        // الإشعار اللي ليه صفحة (زي تقييم التلاوة) بيتداس عليه ويفتحها، وبيتعلّم مقروء
+        const href = noticeUrl(x);
+        const body = <><Bell className="mt-1 size-5 shrink-0 text-gold" aria-hidden /><span className="flex-1 font-bold leading-7"><RT text={x.text} />{href && <span className="mt-1 flex items-center gap-1 text-sm text-primary">{g("دوس هنا عشان تشوف التقييم كامل", "دوسي هنا عشان تشوفي التقييم كامل")} <ArrowLeft className="size-4" /></span>}</span></>;
+        return (
         <div key={x.notice_id} role="status" data-testid="kid-notice" className="flex items-start gap-3 rounded-[24px] border-2 border-gold/60 bg-gold/15 p-4">
-          <Bell className="mt-1 size-5 shrink-0 text-gold" aria-hidden />
-          <p className="flex-1 font-bold leading-7"><RT text={x.text} /></p>
+          {href ? <Link href={href} onClick={() => readNotice(x.notice_id)} data-testid="kid-notice-link" className="-m-2 flex min-w-0 flex-1 items-start gap-3 rounded-2xl p-2 transition active:scale-[0.98]">{body}</Link> : body}
           <button type="button" aria-label="تمام، قرأته" onClick={() => readNotice(x.notice_id)} className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary"><X className="size-4" /></button>
         </div>
-      ))}
+        );
+      })}
 
       <BlurFade delay={0.12}>
         <h2 className="mb-2 font-heading text-xl font-extrabold">آخر محاضرة</h2>
