@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { NoteText, ReviewLink } from "@/components/eight/review-note";
 import { readyElement } from "@/lib/audio-load";
 import { toast } from "sonner";
 import { Loader2, Mic, Send, Square, Trash2 } from "lucide-react";
@@ -138,7 +139,8 @@ export function KidRecite() {
               {r.status === "reviewed" && (
                 <div className="rounded-2xl bg-gold/10 p-3 text-sm leading-7">
                   <p className="font-bold">{"⭐".repeat(r.rating)} {r.rating === 1 ? g("أحسنت", "أحسنتِ") : RATING[r.rating]}</p>
-                  {r.note && <p>المعلمة: {r.note}</p>}
+                  {r.note && <><p className="mt-1 text-xs font-bold text-muted-foreground">ملاحظات المعلمة:</p><NoteText text={r.note} className="text-base" /></>}
+                  {!!r.q_surah && <ReviewLink surah={r.q_surah} ayah={r.q_ayah ?? 0} name={r.q_name ?? ""} className="mt-2" />}
                 </div>
               )}
               {r.status === "pending" && <Button variant="ghost" size="lg2" className="self-start text-destructive" onClick={() => void remove(r.rec_id)}><Trash2 /> حذف</Button>}

@@ -42,7 +42,7 @@ const uniq = (a: string[]) => a.filter((x, i) => a.indexOf(x) === i);
 test("المصحف المعلّم (المنشاوي): البسملة ثم الآيات بالترتيب، مع تلوين الآية، وحتى نهاية السورة", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "WebKit على ويندوز لا يشغّل أي صوت");
   const played = await open(page);
-  await expect(page.getByRole("heading", { name: /الإِخۡلَاصِ/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "سورة الإخلاص" })).toBeVisible(); // الاسم من غير تشكيل (التشكيل في الأسماء كان بيبوّظ شكلها)
   // البسملة منفصلة، وليست داخل الآية الأولى
   await expect(page.getByRole("button", { name: "آية 1" })).toHaveText(/^قُلْ هُوَ/);
   await page.getByRole("button", { name: "تشغيل" }).click();

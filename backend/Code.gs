@@ -63,7 +63,7 @@ const SCHEMA = {
   // ولوحة أعمال الأسرة، وتحديات المواسم (day/starts/ends أرقام yyyymmdd)
   DuaRelease:   ['zikr_id', 'classes', 'note', 'file_id', 'file_kind', 'file_name', 'released_at', 'updated_by', 'updated_at'],
   HadithRelease:['zikr_id', 'classes', 'note', 'file_id', 'file_kind', 'file_name', 'released_at', 'updated_by', 'updated_at'],
-  Recitations:  ['rec_id', 'user_id', 'class_id', 'surah', 'file_id', 'mime', 'duration_sec', 'status', 'rating', 'note', 'reviewed_by', 'reviewed_at', 'created_at', 'kind', 'ref', 'title'],
+  Recitations:  ['rec_id', 'user_id', 'class_id', 'surah', 'file_id', 'mime', 'duration_sec', 'status', 'rating', 'note', 'reviewed_by', 'reviewed_at', 'created_at', 'kind', 'ref', 'title', 'q_surah', 'q_ayah'],
   StaffNotices: ['sn_id', 'user_id', 'kind', 'actor_id', 'class_id', 'text', 'url', 'ref', 'at', 'read'],
   StorySeries:  ['series_id', 'title', 'hint', 'cover', 'episodes', 'sort', 'visible', 'created_at'],
   StoryEpisodes:['ep_id', 'series_id', 'title', 'description', 'kind', 'ref', 'rkey', 'cover', 'audience', 'visible', 'publish_at', 'ann', 'ann_msgs', 'created_by', 'created_at'],
@@ -3571,13 +3571,18 @@ function audioMagic_(b) {
   return (u(0) === 0x1A && u(1) === 0x45 && u(2) === 0xDF && u(3) === 0xA3) || s(0, 'OggS') || s(4, 'ftyp') || s(0, 'ID3')
     || (u(0) === 0xFF && (u(1) & 0xE0) === 0xE0) || (s(0, 'RIFF') && s(8, 'WAVE'));
 }
+// عدد آيات كل سورة (١١٤، المجموع ٦٢٣٦) وأسماؤها من غير تشكيل: لزرار «راجع مع الشيخ» في تقييم التلاوة
+const AYAH_COUNT = [7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
+const SURAH_NAMES = ['الفاتحة','البقرة','آل عمران','النساء','المائدة','الأنعام','الأعراف','الأنفال','التوبة','يونس','هود','يوسف','الرعد','إبراهيم','الحجر','النحل','الإسراء','الكهف','مريم','طه','الأنبياء','الحج','المؤمنون','النور','الفرقان','الشعراء','النمل','القصص','العنكبوت','الروم','لقمان','السجدة','الأحزاب','سبأ','فاطر','يس','الصافات','ص','الزمر','غافر','فصلت','الشورى','الزخرف','الدخان','الجاثية','الأحقاف','محمد','الفتح','الحجرات','ق','الذاريات','الطور','النجم','القمر','الرحمن','الواقعة','الحديد','المجادلة','الحشر','الممتحنة','الصف','الجمعة','المنافقون','التغابن','الطلاق','التحريم','الملك','القلم','الحاقة','المعارج','نوح','الجن','المزمل','المدثر','القيامة','الإنسان','المرسلات','النبأ','النازعات','عبس','التكوير','الانفطار','المطففين','الانشقاق','البروج','الطارق','الأعلى','الغاشية','الفجر','البلد','الشمس','الليل','الضحى','الشرح','التين','العلق','القدر','البينة','الزلزلة','العاديات','القارعة','التكاثر','العصر','الهمزة','الفيل','قريش','الماعون','الكوثر','الكافرون','النصر','المسد','الإخلاص','الفلق','الناس'];
+const NOTE_MAX = 5000; // ملاحظة التقييم: الأخطاء كلها بالتفصيل (خانة الشيت آخرها ٥٠ ألف حرف)
 function recOut_(r, users) {
   const s = JUZ_AMMA.find(x => x[0] === Number(r.surah)), u = users && users[r.user_id];
   const isH = String(r.kind || '') === 'hadith', title = String(r.title || '');
   return { rec_id: String(r.rec_id), user_id: String(r.user_id), name: u ? String(u.name) : '', avatar: u ? String(u.avatar || '') : '', surah: Number(r.surah), surah_name: s ? s[1] : '',
     kind: isH ? 'hadith' : 'surah', ref: String(r.ref || ''), title, label: isH ? 'حديث «' + title + '»' : 'سورة ' + (s ? s[1] : ''),
     file_id: String(r.file_id), duration_sec: Number(r.duration_sec) || 0, status: String(r.status), rating: Number(r.rating) || 0, note: String(r.note || ''),
-    reviewed_at: String(r.reviewed_at || ''), created_at: String(r.created_at || '') };
+    reviewed_at: String(r.reviewed_at || ''), created_at: String(r.created_at || ''), gender: u ? genderOf_(u) : 'm',
+    q_surah: Number(r.q_surah) || 0, q_ayah: Number(r.q_ayah) || 0, q_name: SURAH_NAMES[(Number(r.q_surah) || 0) - 1] || '' };
 }
 function ownRec_(me, rec_id) {
   const r = rows_('Recitations').find(x => String(x.rec_id) === String(rec_id || ''));
@@ -3641,11 +3646,18 @@ Object.assign(ACTIONS, {
   reviewRecitation: (p, me) => {
     const rating = Math.floor(Number(p.rating));
     if (!(rating >= 1 && rating <= 3)) throw new Error('اختاري التقييم');
-    const note = String(p.note || '').trim().slice(0, 300);
+    // السطور الجديدة بتفضل (كل خطأ في سطر)، والمسافات الزايدة في آخر كل سطر بتتشال
+    const note = String(p.note || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{4,}/g, '\n\n\n').trim();
+    if (note.length > NOTE_MAX) throw new Error('الملاحظة طويلة أوي (' + NOTE_MAX + ' حرف على الأكثر)');
+    // زرار «راجع مع الشيخ»: سورة (١–١١٤) ومن آية (اختياري، في حدود السورة)
+    const qs = Number(p.q_surah) || 0, qa = Number(p.q_ayah) || 0;
+    if (qs && !(Number.isInteger(qs) && qs >= 1 && qs <= 114)) throw new Error('اختاري سورة صحيحة');
+    if (qa && (!qs || !Number.isInteger(qa) || qa < 1 || qa > AYAH_COUNT[qs - 1])) throw new Error('رقم الآية مش موجود في السورة دي' + (qs ? ' (من ١ لـ ' + AYAH_COUNT[qs - 1] + ')' : ''));
     rate_('rrev:' + me.user_id, 200, 3600);
     return withLock_(() => {
       const r = ownRec_(me, p.rec_id), o = recOut_(r), isH = o.kind === 'hadith';
-      update_('Recitations', 'rec_id', r.rec_id, { status: 'reviewed', rating, note, reviewed_by: me.user_id, reviewed_at: now_() });
+      if (qs && isH) throw new Error('زرار المراجعة للسور بس');
+      update_('Recitations', 'rec_id', r.rec_id, { status: 'reviewed', rating, note, reviewed_by: me.user_id, reviewed_at: now_(), q_surah: qs || '', q_ayah: qs && qa ? qa : '' });
       const first = awardOnce_('rc:' + r.rec_id, r.user_id, 'recite', o.label, RECITE_STARS, isH ? 'تسميع ' + o.label : 'تلاوة ' + o.label, me.user_id);
       if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: (isH ? 'المعلمة سمعت تسميعك ل' + o.label : 'المعلمة سمعت تلاوتك لسورة ' + o.surah_name) + ' ' + '⭐'.repeat(rating) + (note ? ' — ' + note : ''), at: now_(), read: false });
       return { stars: first ? RECITE_STARS : 0 };
