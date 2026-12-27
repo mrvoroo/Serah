@@ -29,8 +29,9 @@ export default function Chats() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3"><Icon3D name="speech" size={52} float /><div><h1 className="font-heading text-2xl font-extrabold">المحادثات</h1><p className="text-sm text-muted-foreground">رسايل الأطفال والمعلمات وأولياء الأمور للمنتهى</p></div></div>
-      <div className="grid gap-3 lg:grid-cols-[320px_1fr]">
-        <ul aria-label="المحادثات" className={cn("flex flex-col gap-2", open && "hidden lg:flex")}>
+      {/* minmax(0,…): من غيرها عمود الجريد بيكبر على قد أطول معاينة (truncate = سطر واحد) والكروت تطلع برا الشاشة على الموبايل */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <ul aria-label="المحادثات" className={cn("flex min-w-0 flex-col gap-2", open && "hidden lg:flex")}>
           {list.loading && !list.data ? <Skeleton className="h-40 rounded-[20px]" /> : convos.map((c) => (
             <li key={c.user_id}>
               <button type="button" onClick={() => setOpen(c.user_id)} aria-label={`محادثة ${c.name}`} className={cn("flex w-full items-center gap-2 rounded-[20px] border bg-card p-3 text-start shadow-soft", open === c.user_id && "border-primary")}>
@@ -64,7 +65,7 @@ function ChatWith({ userId, onBack }: { userId: string; onBack: () => void }) {
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <section aria-label={t.data ? `المحادثة مع ${t.data.user.name}` : "المحادثة"} className="flex flex-col gap-3 rounded-[24px] border bg-card p-3 shadow-soft">
+    <section aria-label={t.data ? `المحادثة مع ${t.data.user.name}` : "المحادثة"} className="flex min-w-0 flex-col gap-3 rounded-[24px] border bg-card p-3 shadow-soft">
       <div className="flex items-center gap-2">
         <button type="button" onClick={onBack} className="grid size-10 place-items-center rounded-xl bg-secondary lg:hidden" aria-label="رجوع للمحادثات"><ArrowRight className="size-5" /></button>
         {t.data && <><KidAvatar value={t.data.user.avatar} size={32} /><b>{t.data.user.name}</b></>}
