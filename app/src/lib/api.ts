@@ -131,5 +131,5 @@ export type Assignment = { assignment_id: string; title: string; details: string
   can_manage?: boolean; helpers?: string[]; created_by?: string; created_by_name?: string };
 export type Notice = { notice_id: string; text: string; at: string; url?: string };
 // الإشعارات القديمة (قبل ما يبقى ليها رابط): تقييم التلاوة أو التسميع بيفتح صفحته
-export const noticeUrl = (n: Notice) => (n.url && /^\/kid\/[a-z-]+\/(#[a-z0-9_-]+)?$/i.test(n.url) ? n.url : /سمعت تلاوتك/.test(n.text) ? "/kid/recite/" : /سمعت تسميعك/.test(n.text) ? "/kid/hadith/" : "");
+export const noticeUrl = (n: Notice) => (n.url && /^\/kid\/[a-z-]+\/(#[a-z0-9_-]+|\?c=[A-Z0-9]{1,12})?$/i.test(n.url) ? n.url : /سمعت تلاوتك/.test(n.text) ? "/kid/recite/" : /سمعت تسميعك/.test(n.text) ? "/kid/hadith/" : "");
 export type AssignmentStatus = { assignment: Assignment; kids: { user_id: string; name: string; avatar: string; status: SubStatus; at: string }[] };

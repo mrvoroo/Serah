@@ -457,7 +457,11 @@ const ACTIONS = {
     const isT = RANK[me.role] >= RANK.teacher;
     if (!rows_('Lectures').some(l => l.lecture_id === p.lecture_id && l.class_id === cls_(me, p) && (isT || l.status === 'published'))) throw new Error('المحاضرة غير موجودة');
     const dup = rows_('Attendance').some(a => a.lecture_id === p.lecture_id && a.user_id === me.user_id);
-    if (!dup) { append_('Attendance', { lecture_id: p.lecture_id, user_id: me.user_id, at: now_() }); addPoints_(me.user_id, 10, 'حضور محاضرة'); }
+    if (!dup) {
+      const before = me.role === 'student' ? journeySeen_(me) : null;
+      append_('Attendance', { lecture_id: p.lecture_id, user_id: me.user_id, at: now_() }); addPoints_(me.user_id, 10, 'حضور محاضرة');
+      if (before) stageNotice_(me, before);
+    }
     return true;
   },
 
@@ -1123,9 +1127,9 @@ const ACTIONS = {
     });
   },
 
-  // إشعارات الطفل غير المقروءة (أحدثها أولًا)
+  // إشعارات الطفل غير المقروءة (أحدثها أولًا)؛ اللينك صفحة طفل بس (مع #عنصر أو ?c=شهادة)
   notices: (p, me) => rows_('Notices').filter(n => n.user_id === me.user_id && !truthy_(n.read))
-    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20).map(n => ({ notice_id: n.notice_id, text: n.text, at: n.at, url: /^\/kid\/[a-z-]+\/(#[a-z0-9_-]{1,60})?$/i.test(String(n.url || '')) ? String(n.url) : '' })),
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20).map(n => ({ notice_id: n.notice_id, text: n.text, at: n.at, url: NOTICE_URL.test(String(n.url || '')) ? String(n.url) : '' })),
 
   readNotice: (p, me) => {
     const n = rows_('Notices').find(x => x.notice_id === String(p.notice_id || '') && x.user_id === me.user_id);
@@ -3151,7 +3155,8 @@ Object.assign(ACTIONS, {
     const reason = (kind === 'surah' ? 'إتمام ' : 'حفظ حديث: ') + title;
     const ok = withLock_(() => awardOnce_(key, kid.user_id, kind, title, stars, reason, me.user_id));
     if (!ok) throw new Error('مسجّل قبل كده لهذا الطفل');
-    kidNotice_(kid, (kind === 'surah' ? 'أتممت ' + title + ' ' : 'حفظت حديث «' + title + '» ') + '— ما شاء الله! +' + arNum_(stars) + ' نجوم ⭐');
+    if (kind === 'surah') certNotice_(kid, key, 'أتممت ' + title + ' — ما شاء الله! 🏅 طلعت لك شهادة و+' + arNum_(stars) + ' نجوم ⭐');
+    else kidNotice_(kid, 'حفظت حديث «' + title + '» — ما شاء الله! +' + arNum_(stars) + ' نجوم ⭐');
     return { stars };
   },
 
@@ -3461,12 +3466,15 @@ Object.assign(ACTIONS, {
 
 
 // رسالة للطفل في صفحته الرئيسية؛ «ت» المخاطب تتحول لصيغة البنت (أتممتِ، حفظتِ، حفظكِ)
-function kidNotice_(kid, text) {
+const NOTICE_URL = /^\/kid\/[a-z-]+\/(#[a-z0-9_-]{1,60}|\?c=[A-Z0-9]{1,12})?$/i;
+function kidNotice_(kid, text, url) {
   try {
-    const t = genderOf_(kid) === 'f' ? text.replace(/^أتممت /, 'أتممتِ ').replace(/^حفظت /, 'حفظتِ ').replace(/حفظك /, 'حفظكِ ') : text;
-    append_('Notices', { notice_id: id_('N'), user_id: kid.user_id, text: t, at: now_(), read: false });
+    const t = genderOf_(kid) === 'f' ? text.replace(/(^|! )أتممت /, '$1أتممتِ ').replace(/^حفظت /, 'حفظتِ ').replace(/حفظك /, 'حفظكِ ').replace(/ لك /g, ' لكِ ') : text;
+    append_('Notices', { notice_id: id_('N'), user_id: kid.user_id, text: t, at: now_(), read: false, url: url || '' });
   } catch (e) { console.error(e); }
 }
+// إشعار شهادة جديدة: الضغط عليه بيفتح الشهادة نفسها في «شهاداتي»
+function certNotice_(kid, key, text) { kidNotice_(kid, text, '/kid/certificates/?c=' + certCode_(kid.user_id, key)); }
 
 /* ============ الملخص الأسبوعي لولي الأمر ============ */
 Object.assign(POLICY, { parentDigest: { min: 'student', roles: ['parent'] } });
@@ -3639,8 +3647,12 @@ Object.assign(ACTIONS, {
   // المعلمة: تلاوات فصلها (المنتظرة أولًا ثم الأحدث)
   recitations: (p, me) => {
     const cid = cls_(me, p), users = {}; rows_('Users').forEach(u => { users[u.user_id] = u; });
+    const keys = {}; rows_('StarLog').forEach(x => { if (x.kind === 'surah') keys[String(x.key)] = 1; });
     return rows_('Recitations').filter(r => String(r.class_id) === String(cid) && users[r.user_id] && !inactive_(users[r.user_id]))
-      .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || byNewest_(a, b)).slice(0, 100).map(r => recOut_(r, users));
+      .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || byNewest_(a, b)).slice(0, 100).map(r => {
+        const o = recOut_(r, users);
+        return Object.assign(o, { confirmed: o.kind === 'surah' && !!o.surah_name && !!keys[surahKey_(o.user_id, o.surah_name)] });
+      });
   },
 
   // تقييم ١–٣ وملاحظة؛ أول مراجعة تعطي نجمتين مرة واحدة، وتصل للطفل رسالة
@@ -3658,13 +3670,17 @@ Object.assign(ACTIONS, {
     return withLock_(() => {
       const r = ownRec_(me, p.rec_id), o = recOut_(r), isH = o.kind === 'hadith';
       if (qs && isH) throw new Error('زرار المراجعة للسور بس');
+      const conf = p.confirm === true || p.confirm === 'true';
+      if (conf && isH) throw new Error('تأكيد الحفظ للسور بس');
       update_('Recitations', 'rec_id', r.rec_id, { status: 'reviewed', rating, note, reviewed_by: me.user_id, reviewed_at: now_(), q_surah: qs || '', q_ayah: qs && qa ? qa : '' });
       const first = awardOnce_('rc:' + r.rec_id, r.user_id, 'recite', o.label, RECITE_STARS, isH ? 'تسميع ' + o.label : 'تلاوة ' + o.label, me.user_id);
       // الإشعار: أول سطر من الملاحظة بس (الملاحظة كاملة في صفحة التلاوة)، والضغط عليه بيفتح التلاوة نفسها
       const line = note.split('\n').find(l => l.trim()) || '', brief = line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/, '') + '…' : line;
       if (first) append_('Notices', { notice_id: id_('N'), user_id: r.user_id, text: (isH ? 'المعلمة سمعت تسميعك ل' + o.label : 'المعلمة سمعت تلاوتك لسورة ' + o.surah_name) + ' ' + '⭐'.repeat(rating) + (brief ? ' — ' + brief : ''), at: now_(), read: false,
         url: isH ? '/kid/hadith/#h-' + String(r.ref || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) : '/kid/recite/#rec-' + r.rec_id });
-      return { stars: first ? RECITE_STARS : 0 };
+      // «أكّدي حفظ السورة»: نفس تأكيد «حفظ الطلاب» (١٠ نجوم وشهادة، وشهادة الجزء لو اكتمل)
+      const c = conf ? confirmCore_(rows_('Users').find(u => u.user_id === r.user_id), surahOf_(r.surah), true, me) : { stars: 0, juz: false };
+      return { stars: (first ? RECITE_STARS : 0) + c.stars, juz: c.juz };
     });
   },
 
@@ -3723,7 +3739,12 @@ Object.assign(ACTIONS, {
   confirmSurah: (p, me) => {
     const kid = kidFor_(me, p.user_id), s = surahOf_(p.surah), on = !(p.on === false || p.on === 'false');
     rate_('cs:' + me.user_id, 300, 3600);
-    return withLock_(() => {
+    return withLock_(() => confirmCore_(kid, s, on, me));
+  }
+});
+
+// تأكيد/إلغاء حفظ سورة (جوه القفل): من «حفظ الطلاب» أو من تقييم التلاوة
+function confirmCore_(kid, s, on, me) {
       const key = surahKey_(kid.user_id, s[1]), gk = kid.user_id + ':' + s[0];
       const g = rows_('Garden').find(x => String(x.key) === gk);
       const patch = on ? { confirmed_by: me.user_id, confirmed_at: now_() } : { confirmed_by: '', confirmed_at: '' };
@@ -3731,9 +3752,9 @@ Object.assign(ACTIONS, {
       else if (on) append_('Garden', Object.assign({ key: gk, user_id: kid.user_id, surah: s[0], reviews: 0, last_day: '' }, patch));
       let stars = 0, juz = false;
       if (on) {
-        if (awardOnce_(key, kid.user_id, 'surah', 'سورة ' + s[1], SURAH_STARS, 'حفظ سورة ' + s[1], me.user_id)) { stars += SURAH_STARS; kidNotice_(kid, 'المعلمة أكدت حفظك لسورة ' + s[1] + ' 🍎 وطلعت لها شهادة — +١٠ نجوم ⭐'); }
+        if (awardOnce_(key, kid.user_id, 'surah', 'سورة ' + s[1], SURAH_STARS, 'حفظ سورة ' + s[1], me.user_id)) { stars += SURAH_STARS; certNotice_(kid, key, 'المعلمة أكدت حفظك لسورة ' + s[1] + ' 🏅 وطلعت لك شهادة — +١٠ نجوم ⭐'); }
         const have = {}; rows_('StarLog').forEach(r => { if (r.user_id === kid.user_id) have[String(r.key)] = 1; });
-        if (JUZ_AMMA.every(x => have[surahKey_(kid.user_id, x[1])]) && awardOnce_(juzKey_(kid.user_id), kid.user_id, 'surah', JUZ_TITLE, SURAH_STARS, 'إتمام ' + JUZ_TITLE, me.user_id)) { stars += SURAH_STARS; juz = true; }
+        if (JUZ_AMMA.every(x => have[surahKey_(kid.user_id, x[1])]) && awardOnce_(juzKey_(kid.user_id), kid.user_id, 'surah', JUZ_TITLE, SURAH_STARS, 'إتمام ' + JUZ_TITLE, me.user_id)) { stars += SURAH_STARS; juz = true; certNotice_(kid, juzKey_(kid.user_id), 'ما شاء الله! أتممت حفظ ' + JUZ_TITLE + ' كله 🏆 وطلعت لك شهادة — +١٠ نجوم ⭐'); }
       } else {
         // الإلغاء يسحب نجوم السورة، ونجوم الجزء لو كانت أُعطيت
         [key, juzKey_(kid.user_id)].forEach(k => {
@@ -3742,9 +3763,7 @@ Object.assign(ACTIONS, {
         });
       }
       return { stars, juz };
-    });
-  }
-});
+}
 
 
 /* ============ لوحة الأعمال الصالحة للأسرة ============ */
@@ -3920,6 +3939,24 @@ const JOURNEY_STAGES = [
 ];
 Object.assign(POLICY, { certificates: { min: 'student', parent: 1 } });
 
+// آخر حضور للطفل لكل نبي (محاضرات منشورة في فصله)
+function journeySeen_(kid) {
+  const lectures = {}; rows_('Lectures').forEach(l => { if (String(l.class_id) === String(kid.class_id) && l.status === 'published' && l.prophet_id) lectures[l.lecture_id] = String(l.prophet_id); });
+  const seen = {}; rows_('Attendance').forEach(a => {
+    const pid = a.user_id === kid.user_id && lectures[a.lecture_id];
+    if (pid && (!seen[pid] || sinceMs_(a.at) > sinceMs_(seen[pid]))) seen[pid] = a.at;
+  });
+  return seen;
+}
+// بعد حضور جديد: مرحلة كانت ناقصة واكتملت دلوقتي ← إشعار بشهادتها
+function stageNotice_(kid, before) {
+  try {
+    const now = journeySeen_(kid);
+    JOURNEY_STAGES.forEach((st, i) => {
+      if (st[1].every(pid => now[pid]) && !st[1].every(pid => before[pid])) certNotice_(kid, 'stage:' + i, 'ما شاء الله! أتممت ' + st[0] + ' 🚀 وطلعت لك شهادة');
+    });
+  } catch (e) { console.error(e); }
+}
 function certCode_(kid_id, key) { return sign_('cert|' + kid_id + '|' + key).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase(); }
 
 Object.assign(ACTIONS, {
@@ -3929,11 +3966,7 @@ Object.assign(ACTIONS, {
       const title = String(r.ref), juz = /جزء/.test(title);
       return { id: certCode_(kid.user_id, String(r.key)), kind: juz ? 'juz' : 'surah', title, at: String(r.at) };
     });
-    const lectures = {}; rows_('Lectures').forEach(l => { if (String(l.class_id) === String(kid.class_id) && l.status === 'published' && l.prophet_id) lectures[l.lecture_id] = String(l.prophet_id); });
-    const seen = {}; rows_('Attendance').forEach(a => {
-      const pid = a.user_id === kid.user_id && lectures[a.lecture_id];
-      if (pid && (!seen[pid] || sinceMs_(a.at) > sinceMs_(seen[pid]))) seen[pid] = a.at;
-    });
+    const seen = journeySeen_(kid);
     JOURNEY_STAGES.forEach((st, i) => {
       if (!st[1].every(pid => seen[pid])) return;
       const last = st[1].map(pid => seen[pid]).sort((a, b) => sinceMs_(b) - sinceMs_(a))[0];

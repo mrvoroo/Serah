@@ -5,7 +5,8 @@ import { Check, Loader2, Star } from "lucide-react";
 import { Icon3D } from "@/components/icon3d";
 import { KidAvatar } from "@/components/kid/kid-avatar";
 import { AudioPlayer } from "@/components/audio-player";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRequireRole } from "@/components/kid/kid-shell";
@@ -86,7 +87,7 @@ export function TeacherHifz() {
           </div>
           {tab === "surah" ? (garden.loading && !garden.data ? <Skeleton className="h-80 rounded-[24px]" /> : garden.data && (
             <>
-              <p className="text-sm font-bold">🌳 {ar(garden.data.items.filter((i) => i.confirmed).length)} سورة مؤكدة{garden.data.juz ? ` · ${kid.gender === "f" ? "أتمّت" : "أتمّ"} جزء عمّ 🏆` : ""}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold">🌳 {ar(garden.data.items.filter((i) => i.confirmed).length)} سورة مؤكدة{garden.data.juz ? ` · ${kid.gender === "f" ? "أتمّت" : "أتمّ"} جزء عمّ 🏆` : ""}</p><Link href={`/teacher/certificates/?kid=${kid.user_id}`} data-testid="garden-certs" className={buttonVariants({ variant: "secondary", size: "lg" })}>🏅 شهادات {kid.name}</Link></div>
               <GardenGrid data={garden.data} onPick={setPick} busy={typeof busy === "number" ? busy : null} />
             </>
           )) : (
@@ -128,7 +129,7 @@ export function TeacherRecitations() {
   const scope = useClassScope();
   const params = scope.class_id ? { class_id: scope.class_id } : {};
   const { data, loading, error, reload } = useApi<Recitation[]>("recitations", params, { enabled: !!me && scope.ready });
-  const [edit, setEdit] = useState<{ r: Recitation; rating: number; note: string; q: { on: boolean; surah: number; ayah: string } } | null>(null);
+  const [edit, setEdit] = useState<{ r: Recitation; rating: number; note: string; q: { on: boolean; surah: number; ayah: string }; confirm: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const list = Array.isArray(data) ? data : [];
   const pending = list.filter((r) => r.status === "pending").length;
@@ -136,8 +137,9 @@ export function TeacherRecitations() {
     if (!edit) return;
     setBusy(true);
     try {
-      const r = await api<{ stars: number }>("reviewRecitation", { rec_id: edit.r.rec_id, rating: edit.rating, note: edit.note, ...(edit.q.on && edit.r.kind !== "hadith" ? { q_surah: edit.q.surah, q_ayah: edit.q.ayah ? toNum(edit.q.ayah) : 0 } : {}) });
-      toast.success(r.stars ? `تم ⭐ نجمتان لـ${edit.r.name}` : "تم حفظ التقييم");
+      const conf = edit.confirm && edit.r.kind !== "hadith" && !edit.r.confirmed;
+      const r = await api<{ stars: number; juz?: boolean }>("reviewRecitation", { rec_id: edit.r.rec_id, rating: edit.rating, note: edit.note, ...(edit.q.on && edit.r.kind !== "hadith" ? { q_surah: edit.q.surah, q_ayah: edit.q.ayah ? toNum(edit.q.ayah) : 0 } : {}), ...(conf ? { confirm: true } : {}) });
+      toast.success(conf ? `تم ✅ ${edit.r.name} ${edit.r.gender === "f" ? "طلعت لها" : "طلع له"} شهادة سورة ${edit.r.surah_name}${r.juz ? " وشهادة جزء عمّ 🏆" : ""} ووصله إشعار` : r.stars ? `تم ⭐ نجمتان لـ${edit.r.name}` : "تم حفظ التقييم");
       setEdit(null); invalidate("recitations"); await reload();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
@@ -167,9 +169,10 @@ export function TeacherRecitations() {
               </div>
               <AudioPlayer id={r.file_id} />
               {r.note && <details className="rounded-2xl bg-secondary/40 px-3 py-2 text-sm [&_summary::-webkit-details-marker]:hidden"><summary className="cursor-pointer list-none font-bold text-muted-foreground">ملاحظتك ({r.note.split("\n").length.toLocaleString("ar-EG")} سطر) ▾</summary><NoteText text={r.note} className="mt-1 text-foreground" /></details>}
+              {r.confirmed && <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">✅ الحفظ مؤكد · 🏅 طلعت الشهادة</p>}
               {!!r.q_surah && <p className="text-xs font-bold text-primary">📖 زرار مراجعة: سورة {r.q_name}{(r.q_ayah ?? 0) > 1 ? ` من آية ${ar(r.q_ayah ?? 0)}` : ""}</p>}
               <div className="flex gap-2">
-                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" data-tour="recite-review" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note, q: { on: !!r.q_surah, surah: r.q_surah || r.surah || 1, ayah: r.q_ayah && r.q_ayah > 1 ? String(r.q_ayah) : "" } })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
+                <Button variant={r.status === "pending" ? "hero" : "secondary"} size="lg2" data-tour="recite-review" onClick={() => setEdit({ r, rating: r.rating || 3, note: r.note, q: { on: !!r.q_surah, surah: r.q_surah || r.surah || 1, ayah: r.q_ayah && r.q_ayah > 1 ? String(r.q_ayah) : "" }, confirm: false })}>{r.status === "pending" ? "قيّمي" : "تعديل التقييم"}</Button>
                 <Button variant="ghost" size="lg2" className="text-destructive" onClick={() => void del(r)}>حذف</Button>
               </div>
             </li>
@@ -190,6 +193,12 @@ export function TeacherRecitations() {
                 ))}
               </div>
               <NoteEditor value={edit.note} onChange={(note) => setEdit((x) => (x ? { ...x, note } : x))} gender={edit.r.gender} />
+              {edit.r.kind !== "hadith" && (edit.r.confirmed
+                ? <p data-testid="rec-confirmed" className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-500/10 p-3 text-sm font-bold text-emerald-700 dark:text-emerald-300">✅ حفظ سورة {edit.r.surah_name} مؤكد وطلعت الشهادة <Link href={`/teacher/certificates/?kid=${edit.r.user_id}`} className="text-primary underline">🏅 الشهادات</Link></p>
+                : <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-3", edit.confirm ? "border-emerald-500 bg-emerald-500/10" : "bg-background")}>
+                    <input type="checkbox" data-testid="rec-confirm" className="mt-1 size-5 shrink-0 accent-emerald-600" checked={edit.confirm} onChange={(e) => setEdit((x) => (x ? { ...x, confirm: e.target.checked } : x))} />
+                    <span><span className="block font-bold">✅ {edit.r.gender === "f" ? "حفظتها" : "حفظها"} — أكّدي حفظ سورة {edit.r.surah_name}</span><span className="block text-xs text-muted-foreground">{edit.r.gender === "f" ? "تطلع لها" : "تطلع له"} شهادة و+١٠ نجوم، ويوصله إشعار بزرار يفتح الشهادة</span></span>
+                  </label>)}
               {edit.r.kind !== "hadith" && <QuranLinkField on={edit.q.on} surah={edit.q.surah} ayah={edit.q.ayah} onChange={(q) => setEdit((x) => (x ? { ...x, q } : x))} />}
             </div>
           )}
