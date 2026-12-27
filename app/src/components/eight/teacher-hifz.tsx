@@ -178,7 +178,7 @@ export function TeacherRecitations() {
       )}
       <Dialog open={!!edit} onOpenChange={(o) => !o && !busy && setEdit(null)}>
         <DialogContent className="max-h-[92svh] overflow-y-auto rounded-[28px] p-4 sm:max-w-lg sm:p-6">
-          <DialogHeader><DialogTitle>{edit?.r.name} — {edit?.r.label || `سورة ${edit?.r.surah_name}`}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي كل الملاحظات والأخطاء (تظهر للطفل)</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{edit ? `${edit.r.name} — ${edit.r.label || `سورة ${edit.r.surah_name}`}` : "تقييم التلاوة"}</DialogTitle><DialogDescription>اختاري التقييم، واكتبي كل الملاحظات والأخطاء (تظهر للطفل)</DialogDescription></DialogHeader>
           {edit && (
             <div className="grid gap-3">
               <div className="flex gap-2" role="radiogroup" aria-label="التقييم">
