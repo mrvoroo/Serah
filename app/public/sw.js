@@ -1,6 +1,6 @@
 // عامل خدمة آمن مع سفاري: لا يتدخل في فتح الصفحات نهائيًا (سفاري يرفض الصفحة لو مرّت بتحويل عبر عامل الخدمة)
 // ويخزن فقط الملفات الثابتة (الخطوط، الأيقونات، ملفات الواجهة) لتسريع الفتح. لا يخزن الـ API ولا الصوت.
-const V = "serah-v17";
+const V = "serah-v18";
 // إعدادات الإشعارات (مفتاح الجهاز ورابط الخلفية ونصوص التذكير) يكتبها التطبيق هنا، ولا تُحذف مع تحديث النسخة
 const NOTIFY = "serah-notify";
 self.addEventListener("install", () => self.skipWaiting());
@@ -85,6 +85,20 @@ function azkarText(item, t) {
   return { title: x.title, body: x.body, url };
 }
 
+// يسحب الإشعارات من الخلفية بمفتاح الجهاز: لو الشبكة وقعت نحاول مرة تانية.
+// لو الرد اتأخر ٢٠ ثانية ما نعيدش: الخلفية بتفضّي الطابور مع أول سحب، فالمحاولة التانية هترجع فاضية
+async function pullItems(cfg) {
+  for (let i = 0; i < 2; i++) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20e3);
+    try {
+      const res = await fetch(cfg.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "pullNotices", key: cfg.key }), signal: stop.signal });
+      const j = await res.json();
+      return j.ok ? j.data.items || [] : [];
+    } catch { if (i || stop.signal.aborted) break; await new Promise((r) => setTimeout(r, 1500)); } finally { clearTimeout(timer); }
+  }
+  return [];
+}
+
 function textFor(item, t) {
   const r = (t && t.reminders) || {};
   if (item.title) return { title: item.title, body: item.body || "", url: item.url || "/kid/" };
@@ -101,15 +115,14 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   const c = await caches.open(NOTIFY);
   const cfg = (await readJson(c, "cfg")) || {};
   const texts = await readJson(c, "texts");
-  let items = [];
-  try {
-    // لا نرسل مفتاح الجهاز إلا لخلفية Apps Script الحقيقية
-    if (cfg.key && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.api || "")) {
-      const res = await fetch(cfg.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "pullNotices", key: cfg.key }) });
-      const j = await res.json();
-      if (j.ok) items = j.data.items || [];
-    }
-  } catch { /* بدون إنترنت: نعرض ذكرًا عامًا */ }
+  // الجهاز ضاع مفتاحه (خروج قديم أو مسح تخزين): ما نقدرش نعرف نص الإشعار. إشعار واحد بعلامة ثابتة يطلب فتح المنصة،
+  // وأول ما تتفتح syncPush بيرجّع المفتاح (بدل ما كل إشعار يظهر «سبحان الله وبحمده»)
+  if (!cfg.key) {
+    return self.registration.showNotification("إشعارات المنتهى محتاجة تحديث 🔔", { body: "فتح المنصة مرة واحدة بيرجّع الإشعارات زي الأول", dir: "rtl", lang: "ar", tag: "resync",
+      icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + "/", at: 0 } });
+  }
+  // لا نرسل مفتاح الجهاز إلا لخلفية Apps Script الحقيقية
+  let items = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.api || "") ? await pullItems(cfg) : [];
   // لو النص ما وصلش (نت ضعيف أو تأخير): نعرض الموعد المحفوظ في جدول الجهاز اللي حان وقته، وإلا ذكر عام
   // (سفاري يلغي الاشتراك لو وصل إشعار ولم يُعرض شيء)
   // رسالة قديمة اتأخرت في الطابور (أكتر من نص ساعة) ما تتعرضش متأخرة

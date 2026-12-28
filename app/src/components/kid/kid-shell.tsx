@@ -8,6 +8,7 @@ import { motion } from "motion/react";
 import { Home, Headphones, Map, Trophy, LogOut, BookOpen, LayoutDashboard } from "lucide-react";
 import { api, session, type Me, type User } from "@/lib/api";
 import { stopViewAs, viewAsInfo } from "@/lib/view-as";
+import { useKeepPush } from "@/hooks/use-keep-push";
 import { useMotionAllowed } from "@/lib/tier";
 import { ThemeToggle } from "@/components/theme-toggle";
 import ClickSpark from "@/components/ClickSpark";
@@ -50,12 +51,13 @@ export function useRequireRole(roles: string[]) {
 export function KidShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const user = useRequireRole(STAFF_PATHS.test(path) ? ["student", "teacher", "admin", "superadmin", "parent"] : ["student"]);
+  useKeepPush(user);
   const staff = !!user && user.role !== "student";
   const nav = staff ? [...STAFF_NAV, { href: homeOf(user.role), label: "لوحتي", icon: LayoutDashboard }] : NAV;
   const router = useRouter();
   const animate = useMotionAllowed();
   // الخروج يوقف إشعارات الجهاز (حتى لا تصل إشعارات طفل لطفل آخر على نفس الجهاز)
-  const logout = async () => { if (viewAsInfo()) return stopViewAs(); if (!staff || user?.role === "parent") await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); session.clear(); router.replace(user?.role === "parent" ? "/parent/login/" : staff ? "/teacher/login/" : "/"); };
+  const logout = async () => { if (viewAsInfo()) return stopViewAs(); await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); session.clear(); router.replace(user?.role === "parent" ? "/parent/login/" : staff ? "/teacher/login/" : "/"); };
   // التخطيط يبقى مركّبًا بين صفحات /kid، وفحص الدور يجري مرة واحدة: لو خرجت المعلمة من الرحلة/النبي/القرآن
   // (مثل رابط محاضرة في صفحة النبي) لصفحات الطفل فقط نرجعها للوحتها ولا نعرض الصفحة (حتى لا تُسجَّل لها حضور ونقاط)
   const staffBlocked = staff && !STAFF_PATHS.test(path);

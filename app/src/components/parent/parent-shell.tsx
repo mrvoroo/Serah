@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { BookOpen, Clock, Home, LogOut, Sun } from "lucide-react";
 import { session } from "@/lib/api";
+import { useKeepPush } from "@/hooks/use-keep-push";
 import { disablePush } from "@/lib/push";
 import { stopViewAs, viewAsInfo } from "@/lib/view-as";
 import { useMotionAllowed } from "@/lib/tier";
@@ -27,6 +28,7 @@ const NAV = [
 
 export function ParentShell({ children }: { children: ReactNode }) {
   const user = useRequireRole(["parent"]);
+  useKeepPush(user);
   const path = usePathname();
   const router = useRouter();
   const animate = useMotionAllowed();

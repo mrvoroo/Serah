@@ -1,5 +1,7 @@
 import { api, API_URL, session } from "@/lib/api";
+import { sandboxActive } from "@/lib/tour/sandbox";
 import { teacherTitle } from "@/lib/utils";
+import { viewAsInfo } from "@/lib/view-as";
 import salah from "@/content/salah.json";
 import me from "@/content/morning-evening.json";
 import { buildPlan, loadPlace, loadPrefs, PRAYER_NAMES, type NotifyPrefs } from "@/lib/prayer";
@@ -72,7 +74,7 @@ async function send(sub: PushSubscription, prefs: NotifyPrefs, girl: boolean) {
   const plan = buildPlan(loadPlace(), prefs, girl);
   const r = await api<{ key: string }>("pushSubscribe", { endpoint: sub.endpoint, plan, prefs: { tasks: prefs.tasks }, device: deviceId() });
   await saveForWorker(r.key, plan);
-  try { localStorage.setItem(SYNC_KEY, String(Date.now())); } catch { /* لا شيء */ }
+  try { localStorage.setItem(SYNC_KEY, `${Date.now()}:${session.user()?.user_id ?? ""}`); } catch { /* لا شيء */ }
 }
 
 export async function enablePush(girl: boolean): Promise<PushState> {
@@ -92,17 +94,20 @@ export async function disablePush() {
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
-  try { await api("pushUnsubscribe", { endpoint: sub.endpoint }); } catch { /* نلغي محليًا على أي حال */ }
+  // نقفل على الجهاز الأول: لو السيرفر اتأخر والخروج كمّل، الاشتراك ما يفضلش شغال من غير نصوص
   await sub.unsubscribe();
   try { localStorage.removeItem(SYNC_KEY); } catch { /* لا شيء */ }
+  try { await api("pushUnsubscribe", { endpoint: sub.endpoint }); } catch { /* السيرفر يشيله لوحده مع أول إشعار يترفض */ }
 }
 
-// يحدّث جدول المواعيد (١٤ يومًا) عند فتح التطبيق: مرة كل ١٢ ساعة، أو فورًا عند تغيير التفضيلات أو الموقع
+// يحدّث جدول المواعيد (١٤ يومًا) عند فتح أي شاشة: مرة كل ١٢ ساعة، أو فورًا عند تغيير التفضيلات أو الموقع،
+// أو لو الحساب اتغير، أو مفتاح الجهاز ضاع (من غيره كل الإشعارات بتوصل من غير نص)
 export async function syncPush(girl: boolean, force = false) {
   try {
-    if ((await pushState()) !== "on") return;
-    const last = Number(localStorage.getItem(SYNC_KEY) || 0);
-    if (!force && Date.now() - last < 12 * 3600e3) { await saveForWorker(); return; }
+    if (viewAsInfo() || sandboxActive() || (await pushState()) !== "on") return; // «عرض كـ» والتجربة ما يلمسوش إشعارات صاحب الجهاز
+    const [at, uid] = (localStorage.getItem(SYNC_KEY) || "").split(":");
+    const fresh = Date.now() - Number(at || 0) < 12 * 3600e3 && uid === session.user()?.user_id;
+    if (!force && fresh && await (await caches.open(NOTIFY)).match(notifyUrl("cfg"))) { await saveForWorker(); return; }
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (sub) await send(sub, loadPrefs(), girl);

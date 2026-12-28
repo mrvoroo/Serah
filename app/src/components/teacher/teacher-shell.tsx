@@ -12,6 +12,8 @@ import { useRequireRole } from "@/components/kid/kid-shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useHomeOrder } from "@/hooks/use-home-order";
+import { useKeepPush } from "@/hooks/use-keep-push";
+import { disablePush } from "@/lib/push";
 import { cn, teacherTitle } from "@/lib/utils";
 import { EncouragementCloud } from "@/components/teacher/encouragement-cloud";
 import { BrandMark } from "@/components/brand-logo";
@@ -81,11 +83,13 @@ function ProfileMenu({ role, name, onLogout }: { role?: Role; name: string; onLo
 
 export function TeacherShell({ children, roles = ["teacher", "admin", "superadmin"] }: { children: ReactNode; roles?: Role[] }) {
   const user = useRequireRole(roles);
+  useKeepPush(user);
   const tour = useTour();
   const path = usePathname() || "";
   const router = useRouter();
   const role = user?.role;
-  const logout = () => { if (viewAsInfo()) return stopViewAs(); session.clear(); router.replace("/teacher/login/"); };
+  // الخروج يوقف إشعارات الجهاز (زي الطفل وولي الأمر)
+  const logout = async () => { if (viewAsInfo()) return stopViewAs(); await Promise.race([disablePush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]); session.clear(); router.replace("/teacher/login/"); };
   const isHome = /^\/teacher\/?$/.test(path);
   const { section, item } = locate(path);
   const active: Tab["id"] | undefined = isHome ? "home" : section?.id;

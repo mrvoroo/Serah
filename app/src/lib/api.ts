@@ -27,14 +27,23 @@ export const session = {
   user: (): User | null => { const raw = safeGet(USER_KEY); try { return raw ? (JSON.parse(raw) as User) : null; } catch { return null; } },
   save: (d: { token: string; user: User }) => { safeSet(TOKEN_KEY, d.token); safeSet(USER_KEY, JSON.stringify(d.user)); },
   // الخروج يمسح بيانات صاحب الحساب من الجهاز (سجل الصلوات، اختيار الفصل، نصوص الإشعارات باسمه)
-  clear: () => {
+  // keepPush: مدة الدخول خلصت بس، فإشعارات صاحب الجهاز تفضل شغالة لحد ما يدخل تاني
+  clear: (keepPush = false): Promise<void> => {
     endSandbox({ restore: false }); // الخروج أثناء رحلة التعلّم: بيانات التجربة واللقطة تتمسح، ومفاتيح صاحب الحساب ما ترجعش
     try { sessionStorage.removeItem("serah_tour_active"); sessionStorage.removeItem("serah_tour_offer"); } catch { /* لا شيء */ }
     safeSet(TOKEN_KEY, null); safeSet(USER_KEY, null);
     try { Object.keys(localStorage).filter((k) => k.startsWith("serah_plog:") || k.startsWith("serah_me:") || k.startsWith("serah_tour:") || k === "serah_parent_kid" || k === "serah_class" || k === "serah_q_prefs_t").forEach((k) => localStorage.removeItem(k)); } catch { /* لا شيء */ }
-    try { void caches.delete("serah-notify"); } catch { /* لا شيء */ }
+    return keepPush ? Promise.resolve() : dropPush();
   },
 };
+
+// مفتاح الجهاز ونصوصه ما يتمسحوش إلا مع قفل الاشتراك نفسه: لو الاشتراك فضل شغال من غيرهم،
+// كل إشعار يوصل يبقى من غير نص، وعامل الخدمة يعرض مكانه نفس الذكر الثابت كل مرة
+async function dropPush() {
+  safeSet("serah_push_sync", null);
+  try { await (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* نمسح النصوص على أي حال */ }
+  try { await caches.delete("serah-notify"); } catch { /* لا شيء */ }
+}
 
 export class ApiError extends Error {
   auth: boolean;
@@ -46,10 +55,17 @@ const LOGOUT_REASON = "serah_logout_reason";
 function endSession(reason: string) {
   if (typeof window === "undefined") return;
   const role = session.user()?.role;
-  session.clear();
+  // «عرض كـ» خلصت مدتها: الإشعارات بتاعة المطوّر صاحب الجهاز، مش الحساب المعروض
+  const viewing = !!safeGet("serah_view_as");
+  if (viewing) { safeSet("serah_view_as", null); safeSet("serah_admin_session", null); }
+  // تغيير الرمز أو إيقاف الحساب يقفل إشعارات الجهاز؛ انتهاء المدة لا
+  const cleared = session.clear(viewing || reason === "انتهت الجلسة");
   safeSet(LOGOUT_REASON, reason);
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${role === "parent" ? "/parent/login/" : role !== "student" ? "/teacher/login/" : "/"}`);
+  const go = () => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${role === "parent" ? "/parent/login/" : role !== "student" ? "/teacher/login/" : "/"}`);
+  };
+  void Promise.race([cleared, new Promise((r) => setTimeout(r, 1500))]).then(go);
 }
 // سبب آخر خروج إجباري: يُعرض في صفحة الدخول ويُمسح عند الدخول التالي
 export const logoutReason = () => safeGet(LOGOUT_REASON) ?? "";
