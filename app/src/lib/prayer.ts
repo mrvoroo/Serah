@@ -60,7 +60,6 @@ export const DEFAULT_PREFS: NotifyPrefs = { prayer: true, dhikr: true, duha: tru
 export const AZKAR_AFTER_SEC = 60 * 60;
 // التذكيرات غير الصلاة: بعيدة عن تنبيهات الصلاة ٢٥ دقيقة، وعن بعضها ٥٠ دقيقة (الخادم بيشترط ٢٠ و٤٥)
 const GAP_PRAYER = 25 * 60, GAP_OTHER = 50 * 60;
-const AZ_POOL = 13;
 const PREFS_KEY = "serah_notify_prefs";
 export function loadPrefs(): NotifyPrefs { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") }; } catch { return DEFAULT_PREFS; } }
 export function savePrefs(p: NotifyPrefs) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* لا شيء */ } }
@@ -71,7 +70,11 @@ export const ASK_AFTER_SEC = 30 * 60;
 const R = salah.reminders as { dhikr: unknown[]; duha: unknown[]; friday: { title: string; body: string; boys?: boolean }[] };
 const fridayIdx = (re: RegExp, fallback: number) => { const i = R.friday.findIndex((f) => re.test(f.title + f.body)); return i >= 0 ? i : fallback; };
 
-// مولّد عشوائي ثابت لكل يوم (حتى لا تتغير مواعيد الذكر كل مرة يُعاد فيها الحساب)
+// رقم النص في كل تذكير من تاريخ اليوم نفسه (مش من يوم المزامنة ولا عشوائي): بيتغير كل يوم ويلف على كل النصوص.
+// ٩٨: الخلفية بتقبل لحد ٩٩، ومع اللفّة ما بيتكررش نص يومين ورا بعض (٩٧ عدد أولي)
+const textIdx = (dayNo: number, shift = 0) => (dayNo + shift) % 98;
+
+// مولّد عشوائي ثابت لكل يوم لمواعيد الذكر (حتى لا تتغير مواعيد الذكر كل مرة يُعاد فيها الحساب)
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; }; }
 
 export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from = new Date(), days = 14): PlanEntry[] {
@@ -79,12 +82,12 @@ export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from 
   const sec = (d: Date) => Math.floor(d.getTime() / 1000);
   const at = (day: Date, h: number, m = 0) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
   for (let i = 0; i < days; i++) {
-    const day = addDays(from, i), t = timesFor(day, place), r = rng(Number(iso(day).replace(/-/g, "")));
+    const day = addDays(from, i), dayNo = Math.floor(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 864e5), t = timesFor(day, place), r = rng(Number(iso(day).replace(/-/g, "")));
     // لكل صلاة ٣ تنبيهات بس: قبلها بـ١٠ دقائق «اقترب وقت الصلاة»، وعند الأذان «حان وقت الصلاة»،
     // و«صليت الظهر؟» بعده بنص ساعة يفتح جدول الصلاة ليعلّم عليها (الخادم لا يرسله لمن علّم خلاص)
     const pr: number[] = [];
     PRAYER_IDS.forEach((p) => { pr.push(sec(t[p]) - PRE_PRAYER_SEC, sec(t[p]), sec(t[p]) + ASK_AFTER_SEC); });
-    if (prefs.prayer) PRAYER_IDS.forEach((p) => { out.push([sec(t[p]) - PRE_PRAYER_SEC, `pre:${p}`, i * 2]); out.push([sec(t[p]), `p:${p}`, i * 2 + 1]); out.push([sec(t[p]) + ASK_AFTER_SEC, `ask:${p}`, i]); });
+    if (prefs.prayer) PRAYER_IDS.forEach((p) => { out.push([sec(t[p]) - PRE_PRAYER_SEC, `pre:${p}`, textIdx(dayNo, 3)]); out.push([sec(t[p]), `p:${p}`, textIdx(dayNo)]); out.push([sec(t[p]) + ASK_AFTER_SEC, `ask:${p}`, i]); });
     // باقي التذكيرات: أي واحد قريب من تنبيه صلاة أو من تذكير تاني ما يتحطش
     const other: number[] = [];
     const fits = (ts: number) => !pr.some((x) => Math.abs(x - ts) < GAP_PRAYER) && !other.some((x) => Math.abs(x - ts) < GAP_OTHER);
@@ -94,9 +97,9 @@ export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from 
       add(sec(new Date(t.dhuhr.getTime() - 75 * 60e3)), "fri", girl ? fridayIdx(/الصلاة على النبي/, 2) : fridayIdx(/الغسل|بكّر/, 4));
       add(sec(new Date(t.maghrib.getTime() - 45 * 60e3)), "fri", fridayIdx(/ساعة/, 3));
     }
-    if (prefs.azkar) { add(sec(t.fajr) + AZKAR_AFTER_SEC, "am", Math.floor(r() * AZ_POOL)); add(sec(t.asr) + AZKAR_AFTER_SEC, "pm", Math.floor(r() * AZ_POOL)); }
+    if (prefs.azkar) { add(sec(t.fajr) + AZKAR_AFTER_SEC, "am", textIdx(dayNo)); add(sec(t.asr) + AZKAR_AFTER_SEC, "pm", textIdx(dayNo, 3)); }
     // الضحى: منتصف ما بين الشروق والظهر
-    if (prefs.duha) add(sec(new Date((t.sunrise.getTime() + t.dhuhr.getTime()) / 2)), "duha", i % Math.max(1, R.duha.length));
+    if (prefs.duha) add(sec(new Date((t.sunrise.getTime() + t.dhuhr.getTime()) / 2)), "duha", textIdx(dayNo));
     if (prefs.dhikr) {
       // ٣ تذكيرات ذكر متوزعة على اليوم (٩ ص – ٨ م): واحد في كل تلت (الصبح، نص اليوم، آخر اليوم)،
       // في وقت فاضي أقرب ما يكون لنص التلت (مع تغيير بسيط كل يوم)
@@ -106,7 +109,8 @@ export function buildPlan(place: Place, prefs: NotifyPrefs, girl: boolean, from 
         for (let m = from; m < from + 220; m += 5) { const ts = sec(at(day, 9, m)); if (fits(ts)) c.push(ts); }
         const want = sec(at(day, 9, mid));
         c.sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
-        if (c.length) add(c[0], "dhikr", Math.floor(r() * R.dhikr.length));
+        // خطوة ٧: يلف على كل الأذكار من غير تكرار، والأذكار المتشابهة (المتجاورة في القايمة) ما تجيش في نفس اليوم
+        if (c.length) add(c[0], "dhikr", ((dayNo * 3 + w) * 7) % R.dhikr.length);
       });
     }
   }
