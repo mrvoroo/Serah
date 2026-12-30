@@ -19,7 +19,6 @@ const PUBLIC = [
   { path: "/", title: /المُنْتَهَى/ },
   { path: "/about/", title: /من نحن/ },
   { path: "/about/ahmad/", title: /أحمد أشرف/ },
-  { path: "/about/abdullah/", title: /عبد الله/ },
   { path: "/privacy/", title: /الخصوصية/ },
 ];
 
@@ -59,7 +58,7 @@ test.describe("SEO", () => {
     });
   }
 
-  test("JSON-LD: المنظمة والموقع في الرئيسية، وFAQPage في من نحن، وProfilePage للفريق", async ({ page }) => {
+  test("JSON-LD: المنظمة والموقع في الرئيسية، وFAQPage في من نحن، وProfilePage للمؤسس", async ({ page }) => {
     await page.goto(B + "/");
     const home = (await ld(page)).flatMap((d) => d["@graph"] ?? [d]);
     expect(home.map((n) => n["@type"])).toEqual(expect.arrayContaining(["EducationalOrganization", "WebSite"]));
@@ -85,6 +84,7 @@ test.describe("SEO", () => {
 
     const sitemap = await (await request.get(B + "/sitemap.xml")).text();
     for (const p of PUBLIC) expect(sitemap).toContain(`<loc>https://imuntaha.com${p.path}</loc>`);
+    expect(sitemap).not.toContain("abdullah");
     expect(sitemap).not.toMatch(/\/(kid|teacher|parent|admin)\//);
 
     const llms = await request.get(B + "/llms.txt");
@@ -92,6 +92,7 @@ test.describe("SEO", () => {
     const txt = await llms.text();
     expect(txt).toMatch(/^# المُنْتَهَى/);
     expect(txt).toContain("https://imuntaha.com/about/");
+    expect(txt).not.toMatch(/عبد ?الله|abdullah/i);
   });
 
   test("بدون NEXT_PUBLIC_GA_ID و NEXT_PUBLIC_CLARITY_ID لا يُحمَّل أي منهما (ولا أخطاء)", async ({ page }) => {

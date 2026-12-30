@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, LogIn } from "lucide-react";
 import { api, clearLogoutReason, logoutReason, session, type User } from "@/lib/api";
+import { AboutButton } from "@/components/about/about-button";
 import type { Mood } from "@/components/zaid";
 import { Murshida } from "@/components/murshida";
 import { Ambient } from "@/components/ambient";
@@ -46,7 +47,7 @@ export default function TeacherLogin() {
       <Ambient />
       <div className="flex items-center justify-between p-4">
         <Link href="/" className={buttonVariants({ variant: "secondary", size: "lg2" })}>دخول الأطفال</Link>
-        <ThemeToggle />
+        <div className="flex items-center gap-3"><AboutButton compact /><ThemeToggle /></div>
       </div>
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 px-4 pb-10">
         <BlurFade><Murshida mood={mood} size={140} /></BlurFade>
@@ -63,7 +64,7 @@ export default function TeacherLogin() {
           <Button type="submit" variant="hero" size="xl" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <>دخول <LogIn /></>}</Button>
           <p role="alert" className="min-h-5 text-center text-sm font-bold text-destructive">{err || reason}</p>
         </form>
-        <div className="flex gap-4"><Link href="/parent/login/" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">دخول أولياء الأمور</Link><Link href="/about/" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">من نحن ✨</Link></div>
+        <Link href="/parent/login/" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">دخول أولياء الأمور</Link>
       </main>
     </div>
   );

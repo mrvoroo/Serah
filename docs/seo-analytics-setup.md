@@ -57,10 +57,10 @@
 
 ## إيه اللي اتعمل في الكود
 
-- GA4 و Clarity بيتحمّلوا على الصفحات العامة بس (الرئيسية، من نحن، صفحتي الفريق، الخصوصية، صفحتي دخول المعلمة وولي الأمر)، وبيتقفلوا تمامًا جوه أي حساب (`ga-disable` لـ GA و `stop` لـ Clarity)، وشاشات الدخول وكل الحسابات عليها `data-clarity-mask`. مفيش user_id ولا أسماء ولا أحداث مخصصة، والرابط بيتبعت من غير `?` أو `#`. الكود في `app/src/components/analytics.tsx`.
+- GA4 و Clarity بيتحمّلوا على الصفحات العامة بس (الرئيسية، من نحن، صفحة المؤسس، الخصوصية، صفحتي دخول المعلمة وولي الأمر)، وبيتقفلوا تمامًا جوه أي حساب (`ga-disable` لـ GA و `stop` لـ Clarity)، وشاشات الدخول وكل الحسابات عليها `data-clarity-mask`. مفيش user_id ولا أسماء ولا أحداث مخصصة، والرابط بيتبعت من غير `?` أو `#`. الكود في `app/src/components/analytics.tsx`.
 - عنوان ووصف وcanonical وOpen Graph لكل صفحة عامة (`app/src/lib/seo.ts`)، و`noindex` لصفحتي الدخول وكل صفحات الحسابات.
 - `robots.txt` و`sitemap.xml` بيتولدوا وقت البناء (`app/src/app/robots.ts` و`sitemap.ts`).
-- JSON-LD: EducationalOrganization وWebSite في الرئيسية، FAQPage في «من نحن»، ProfilePage لكل واحد في الفريق.
+- JSON-LD: EducationalOrganization وWebSite في الرئيسية، FAQPage في «من نحن»، ProfilePage لصفحة المؤسس.
 - `llms.txt` في جذر الموقع (`app/public/llms.txt`) بيلخّص المنصة وصفحاتها العامة لأدوات الذكاء الاصطناعي.
 - نص «ما هي المنصة» تحت شاشة الدخول في الرئيسية، و«ماذا تقدّم المنصة» و«أسئلة شائعة» في «من نحن».
 - صفحة الخصوصية فيها قسم جديد عن Google Analytics.

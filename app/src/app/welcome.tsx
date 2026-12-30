@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { BrandLogo } from "@/components/brand-logo";
+import { AboutButton } from "@/components/about/about-button";
 
 type ClassInfo = { class_id: string; name: string; kids: Kid[] };
 
@@ -68,7 +69,7 @@ export function Welcome() {
           <Link href="/teacher/login/" className={buttonVariants({ variant: "secondary", size: "lg2" })}>دخول المعلمة</Link>
           <Link href="/parent/login/" className={buttonVariants({ variant: "secondary", size: "lg2" })}>أولياء الأمور</Link>
         </div>
-        <ThemeToggle />
+        <div className="relative flex items-center gap-3"><AboutButton compact className="max-sm:absolute max-sm:end-0 max-sm:top-14" /><ThemeToggle /></div>
       </div>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 pb-10">
         <Zaid mood={mood} size={170} />
@@ -129,7 +130,6 @@ export function Welcome() {
           <p role="alert" className={cn("mt-2 min-h-6 text-center text-sm font-bold text-destructive", !err && "invisible")}>{err || "."}</p>
         </div>
         {busy && step === "code" && <Skeleton className="h-2 w-24 rounded-full" />}
-        <Link href="/about/" className="text-sm font-bold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">من نحن ✨</Link>
       </main>
     </div>
   );

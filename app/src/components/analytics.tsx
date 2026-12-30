@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { isPublicPath } from "@/lib/seo";
 
-// أدوات الإحصاء على الصفحات العامة فقط (الرئيسية، من نحن، الفريق، الخصوصية، صفحتا الدخول):
+// أدوات الإحصاء على الصفحات العامة فقط (الرئيسية، من نحن، صفحة المؤسس، الخصوصية، صفحتا الدخول):
 //   Google Analytics 4 (NEXT_PUBLIC_GA_ID) و Microsoft Clarity (NEXT_PUBLIC_CLARITY_ID) — الرقمان يأتيان وقت البناء، وبدونهما لا يُحمَّل شيء
 // - لا يُحمَّل أي منهما لو أول صفحة يفتحها الزائر صفحة حساب
 // - عند الانتقال داخل التطبيق إلى أي حساب: GA معطّل (ga-disable) وتسجيل Clarity متوقف (stop)، ويعودان عند الرجوع لصفحة عامة

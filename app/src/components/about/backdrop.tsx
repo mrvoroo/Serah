@@ -8,7 +8,7 @@ const FLOATERS: { name: Icon3DName; x: string; y: string; size: number; d: numbe
   { name: "rocket", x: "6%", y: "12%", size: 64, d: 0 }, { name: "open-book", x: "84%", y: "9%", size: 70, d: 0.6 },
   { name: "moon", x: "90%", y: "46%", size: 56, d: 1.2 }, { name: "gem", x: "4%", y: "52%", size: 52, d: 0.9 },
   { name: "sparkles", x: "78%", y: "78%", size: 58, d: 0.3 }, { name: "bulb", x: "10%", y: "84%", size: 60, d: 1.5 },
-  { name: "star", x: "50%", y: "4%", size: 44, d: 1.8 },
+  { name: "star", x: "68%", y: "3%", size: 44, d: 1.8 },
 ];
 export function AboutBackdrop() {
   const animate = useMotionAllowed();

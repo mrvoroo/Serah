@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { KeyRound, Loader2, LogIn, UserPlus } from "lucide-react";
 import { api, clearLogoutReason, logoutReason, session, type User } from "@/lib/api";
+import { AboutButton } from "@/components/about/about-button";
 import type { Mood } from "@/components/zaid";
 import { Zaid } from "@/components/zaid";
 import { Father, Mother } from "@/components/family";
@@ -59,7 +60,7 @@ export default function ParentLogin() {
       <Ambient />
       <div className="flex items-center justify-between p-4">
         <Link href="/" className={buttonVariants({ variant: "secondary", size: "lg2" })}>دخول الأطفال</Link>
-        <ThemeToggle />
+        <div className="flex items-center gap-3"><AboutButton compact /><ThemeToggle /></div>
       </div>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 pb-10">
         <BlurFade>

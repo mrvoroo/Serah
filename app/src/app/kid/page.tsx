@@ -1,4 +1,5 @@
 "use client";
+import { AboutButton } from "@/components/about/about-button";
 import { TourCard } from "@/components/tour/tour-card";
 import Link from "next/link";
 import { ArrowLeft, Bell, Play, X } from "lucide-react";
@@ -137,7 +138,7 @@ export default function KidHome() {
           </div>
         </SpotlightCard>
       </BlurFade>
-      <Link href="/about/" className="mx-auto text-sm font-bold text-muted-foreground underline-offset-4 hover:underline">من نحن ✨</Link>
+      <AboutButton className="mx-auto" />
     </div>
   );
 }

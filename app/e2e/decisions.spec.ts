@@ -155,13 +155,14 @@ test("إدارة الرحلة: تحديد عدة أنبياء وإخفاؤهم �
   expect(calls.filter((c) => c.action === "setProphetsVisible")[1]).toMatchObject({ all: true, visible: true });
 });
 
-test("صفحة «من نحن»: الفريق ثم صفحة أحمد الشخصية، ورابطها في صفحة الدخول", async ({ page }) => {
+test("صفحة «من نحن»: م. احمد وحده (عبد الله مخفي)، ثم صفحته الشخصية، ورابطها في صفحة الدخول", async ({ page }) => {
   await page.goto("/Serah/");
   await page.getByRole("link", { name: /من نحن/ }).click();
   await expect(page).toHaveURL(/\/about\/$/);
-  await expect(page.getByText("اتنين صحاب")).toBeVisible();
-  await expect(page.getByRole("link", { name: "الصفحة الشخصية: عبد الله" })).toHaveAttribute("href", /\/about\/abdullah\/$/);
-  await page.getByRole("link", { name: "الصفحة الشخصية: أحمد" }).click();
+  await expect(page.getByRole("heading", { name: "م. احمد أشرف" })).toBeVisible();
+  expect(await page.content()).not.toMatch(/عبد ?الله|abdullah/i); // النص والبيانات المنظمة
+  for (const gone of ["/about/abdullah/", "/about/abdullah.jpg", "/about/team.jpg"]) expect((await page.request.get("/Serah" + gone)).status()).toBe(404);
+  await page.getByRole("link", { name: "الصفحة الشخصية: م. احمد أشرف" }).click();
   await expect(page).toHaveURL(/\/about\/ahmad\/$/);
   await expect(page.getByText("جامعة الملك سعود").first()).toBeVisible();
   await expect(page.getByText("ادعولي اتجوز")).toBeVisible();
