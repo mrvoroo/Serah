@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -8,15 +9,19 @@ import { AvatarCircle } from "@/components/about/profile-page";
 import { useHome } from "@/components/home-back";
 import { useMotionAllowed } from "@/lib/tier";
 import { AboutInfo } from "@/components/about/about-info";
+import { Contacts, hasContacts } from "@/components/about/contacts";
+import { useAboutInfo } from "@/lib/about";
 
 // «من نحن»: م. احمد وحده — صورته واسمه في الأول، ثم قصة المنصة بلسانه، ثم زر صفحته الشخصية
-// (نسخة الفريق مع عبد الله محفوظة ومخفية في _hidden-abdullah، وطريقة الرجوع في README هناك)
+// طرق التواصل، وظهور عبد الله، من شاشة المطوّر «تعديل من نحن»
 const NAME = "م. احمد أشرف";
 const SKILLS = ["برمجة وأنظمة", "Odoo", "Oracle SCM", "نظم المعلومات"];
+const Friend = dynamic(() => import("@/components/about/abdullah-card"), { ssr: false });
 
 export default function About() {
   const animate = useMotionAllowed();
   const home = useHome();
+  const info = useAboutInfo();
   return (
     <main dir="rtl" className="relative min-h-svh overflow-hidden bg-[#0B0620] text-white">
       <AboutBackdrop />
@@ -57,6 +62,15 @@ export default function About() {
         <Link href="/about/ahmad/" aria-label={`الصفحة الشخصية: ${NAME}`} className="flex items-center gap-2 rounded-full bg-gradient-to-l from-[#FFC24D] to-[#FF8FCB] px-8 py-3 font-heading text-lg font-extrabold text-[#2A1300] shadow-[0_10px_30px_-8px_rgba(255,194,77,0.8)] transition-transform hover:scale-105">
           اعرف عني أكتر <ArrowLeft className="size-5" />
         </Link>
+
+        {info && hasContacts(info.ahmad) && (
+          <section aria-labelledby="contact" className="flex w-full flex-col items-center gap-5">
+            <h2 id="contact" className="font-heading text-3xl font-extrabold">تواصل معايا</h2>
+            <Contacts person={info.ahmad} name={NAME} />
+          </section>
+        )}
+
+        {info?.abdullah && <Friend person={info.abdullah} />}
 
         <AboutInfo />
 

@@ -2783,6 +2783,29 @@ test('ترتيب أقسام المنصة: المطوّر بس يغيّره، و�
   assert.deepStrictEqual(t.call('homeOrderAdmin', {}, sa).data, { admin: { kids: ['/teacher/chats/'] } });
 });
 
+test('من نحن: المطوّر بس يعدّل، والمخفي ما يخرجش للزوار، واللينكات والرقم بيتراجعوا', () => {
+  const t = setup();
+  const sa = t.login({ name: 'م.احمد', pin: '987654' }), adm = t.login({ name: 'المعلمة', pin: '482615' }), kid = t.login({ user_id: 'S1', pin: '1111' });
+  [kid, adm, undefined].forEach(u => ['aboutAdmin', 'aboutSave'].forEach(a => assert.ok(!t.call(a, {}, u).ok)));
+  assert.strictEqual(t.call('aboutInfo', {}).data, null, 'unset');
+  const ph = (o) => ({ iso: 'SA', code: '966', num: '0500000001', on: false, wa: true, call: true, ...o });
+  const li = (o) => ({ type: 'linkedin', value: 'www.linkedin.com/in/demo/', label: '', on: true, ...o });
+  const save = (ahmad, abdullah = {}, show = false) => t.call('aboutSave', { abdullah: show, people: { ahmad, abdullah } }, sa);
+  const r = save({ links: [{ type: 'email', value: 'a@example.com', on: true }, li(), li({ type: 'github', value: 'https://github.com/secret', on: false })], phone: ph() }, { links: [li({ value: 'https://example.com/abd' })], phone: ph({ num: '0500000002', on: true }) });
+  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(r.data.people.ahmad.phone.num, '500000001', 'leading zero dropped');
+  let pub = t.call('aboutInfo', {});
+  assert.deepStrictEqual(pub.data, { ahmad: { links: [{ type: 'email', value: 'a@example.com', label: '' }, { type: 'linkedin', value: 'https://www.linkedin.com/in/demo/', label: '' }], phone: null }, abdullah: null });
+  assert.ok(!/50000000|secret|example\.com\/abd/.test(JSON.stringify(pub)), 'hidden never leaves');
+  assert.strictEqual(t.call('aboutAdmin', {}, sa).data.people.ahmad.phone.num, '500000001', 'dev still sees hidden');
+  assert.ok(save({ phone: ph({ num: '٠٥٠٠٠٠٠٠٠١', on: true, call: false }) }, { phone: ph({ num: '500000002', on: true }) }, true).ok);
+  pub = t.call('aboutInfo', {}).data;
+  assert.deepStrictEqual(pub.ahmad.phone, { code: '966', num: '500000001', wa: true, call: false }); assert.strictEqual(pub.abdullah.phone.num, '500000002');
+  ['javascript:alert(1)', 'http://x.com', 'data:text/html,x', 'https://x.com/"><script>', 'https://nodot', ''].forEach(v => assert.ok(!save({ links: [li({ value: v })] }).ok, v));
+  assert.ok(!save({ links: [{ type: 'email', value: 'a@b.com?bcc=x@y.com', on: true }] }).ok); assert.ok(!save({ links: [li({ type: '__proto__' })] }).ok);
+  [{ num: '12' }, { code: '' }, { num: 'abc12345' }, { num: '', on: true }, { on: true, wa: false, call: false }].forEach(o => assert.ok(!save({ phone: ph(o) }).ok, JSON.stringify(o)));
+  assert.strictEqual(t.call('aboutInfo', {}).data.abdullah.phone.num, '500000002', 'failed saves change nothing');
+});
+
 test('جرس الكادر: تلاوة وحديث الطفل يوصلوا لمعلمة فصله والأدمن والمطوّر باسمه، وفصلها مميز، والتسميع ياخد نجوم', () => {
   const t = setup();
   const { admin, s3 } = twoClasses(t);
