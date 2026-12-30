@@ -1,6 +1,6 @@
 // عامل خدمة آمن مع سفاري: لا يتدخل في فتح الصفحات نهائيًا (سفاري يرفض الصفحة لو مرّت بتحويل عبر عامل الخدمة)
 // ويخزن فقط الملفات الثابتة (الخطوط، الأيقونات، ملفات الواجهة) لتسريع الفتح. لا يخزن الـ API ولا الصوت.
-const V = "serah-v18";
+const V = "serah-v19";
 // إعدادات الإشعارات (مفتاح الجهاز ورابط الخلفية ونصوص التذكير) يكتبها التطبيق هنا، ولا تُحذف مع تحديث النسخة
 const NOTIFY = "serah-notify";
 self.addEventListener("install", () => self.skipWaiting());
@@ -111,14 +111,25 @@ function textFor(item, t) {
   return { title: "اذكر الله 🤍", body: d.text, url: "/kid/prayer/" };
 }
 
-self.addEventListener("push", (e) => e.waitUntil((async () => {
+// سفاري على الآيفون ما بيستبدلش الإشعار اللي ليه نفس العلامة (webkit.org/b/258922) وبيعرض الاتنين،
+// فنقفل القديم بإيدنا قبل ما نعرض الجديد
+async function show(title, opts) {
+  try { (await self.registration.getNotifications()).filter((n) => n.tag === opts.tag).forEach((n) => n.close()); } catch { /* نعرض على أي حال */ }
+  return self.registration.showNotification(title, opts);
+}
+
+// إشعارين وصلوا في نفس اللحظة: واحد ورا التاني، عشان التاني يشوف اللي الأول عرضه
+let turn = Promise.resolve();
+self.addEventListener("push", (e) => { turn = turn.then(onPush, onPush); e.waitUntil(turn); });
+
+async function onPush() {
   const c = await caches.open(NOTIFY);
   const cfg = (await readJson(c, "cfg")) || {};
   const texts = await readJson(c, "texts");
   // الجهاز ضاع مفتاحه (خروج قديم أو مسح تخزين): ما نقدرش نعرف نص الإشعار. إشعار واحد بعلامة ثابتة يطلب فتح المنصة،
   // وأول ما تتفتح syncPush بيرجّع المفتاح (بدل ما كل إشعار يظهر «سبحان الله وبحمده»)
   if (!cfg.key) {
-    return self.registration.showNotification("إشعارات المنتهى محتاجة تحديث 🔔", { body: "فتح المنصة مرة واحدة بيرجّع الإشعارات زي الأول", dir: "rtl", lang: "ar", tag: "resync",
+    return show("إشعارات المنتهى محتاجة تحديث 🔔", { body: "فتح المنصة مرة واحدة بيرجّع الإشعارات زي الأول", dir: "rtl", lang: "ar", tag: "resync",
       icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + "/", at: 0 } });
   }
   // لا نرسل مفتاح الجهاز إلا لخلفية Apps Script الحقيقية
@@ -136,7 +147,7 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
       // مفيش جديد: نعيد عرض آخر إشعار ظاهر بنفس علامته (يحل محله) بدل ما نزوّد إشعار مكرر
       // (سفاري لازم يشوف إشعار مع كل رسالة، وإلا يلغي الاشتراك)
       const shown = (await self.registration.getNotifications()).filter((n) => n.data && n.data.at > Date.now() - 2 * 3600e3).pop();
-      if (shown) return self.registration.showNotification(shown.title, { body: shown.body, dir: "rtl", lang: "ar", tag: shown.tag, silent: true, icon: shown.icon, badge: shown.badge, data: shown.data });
+      if (shown) return show(shown.title, { body: shown.body, dir: "rtl", lang: "ar", tag: shown.tag, silent: true, icon: shown.icon, badge: shown.badge, data: shown.data });
       items = [{ kind: "dhikr" }];
     }
   }
@@ -150,13 +161,13 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   } catch { /* لا شيء */ }
   await Promise.all(items.slice(-3).map((it, i) => {
     const n = textFor(it, texts);
-    return self.registration.showNotification(n.title, {
+    return show(n.title, {
       // علامة ثابتة لكل موعد: لو نفس الموعد وصل مرتين، التاني يحل محل الأول بدل ما يتكرر
       body: n.body, dir: "rtl", lang: "ar", tag: it.ts ? it.kind + ":" + it.ts : it.title ? "t:" + it.title + ":" + (it.body || "") : it.kind + ":" + i + ":" + Date.now(),
       icon: BASE + "/brand/icon-192.png", badge: BASE + "/brand/favicon-32.png", data: { url: BASE + n.url, at: Date.now() }
     });
   }));
-})()));
+}
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

@@ -1388,7 +1388,8 @@ function classSuggestions_(me) {
 // قسم حرج على الشيت (قراءة ثم كتابة) لا يتداخل مع طلب آخر
 function withLock_(fn) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  // flush قبل فك القفل: من غيره الطلب اللي بعده ممكن يقرأ الجدول قبل ما الكتابة توصله (فالجهاز يتسجل مرتين ويوصله كل إشعار مرتين)
+  try { const r = fn(); SpreadsheetApp.flush(); return r; } finally { lock.releaseLock(); }
 }
 function addPoints_(user_id, points, reason) { append_('Points', { user_id, points, reason, at: now_() }); }
 
@@ -2081,7 +2082,9 @@ Object.assign(ACTIONS, {
       // اشتراكات نفس الجهاز القديمة (نفس الرقم، أو قديمة من غير رقم على نفس خدمة الإشعارات)
       if (device) rows_('PushSubs').filter(s => s.user_id === me.user_id && s.endpoint !== endpoint
         && (s.device === device || (!s.device && host(s.endpoint) === host(endpoint)))).forEach(s => remove_('PushSubs', 'sub_id', s.sub_id));
-      const old = rows_('PushSubs').find(s => s.endpoint === endpoint);
+      const same = rows_('PushSubs').filter(s => s.endpoint === endpoint), old = same.find(s => s.user_id === me.user_id) || same[0];
+      // نفس العنوان متسجل أكتر من مرة: يفضل صف واحد
+      same.forEach(s => { if (s !== old) remove_('PushSubs', 'sub_id', s.sub_id); });
       if (old) {
         if (old.user_id !== me.user_id) remove_('PushSubs', 'sub_id', old.sub_id); // نفس الجهاز لطفل آخر: يبدأ من جديد
         else { update_('PushSubs', 'sub_id', old.sub_id, { plan: JSON.stringify(plan), prefs: JSON.stringify(prefs), last_seen: now_(), fails: 0, device: device || old.device || '' }); pushWake_(plan); return { key: old.pull_key }; }
@@ -2098,8 +2101,7 @@ Object.assign(ACTIONS, {
   },
 
   pushUnsubscribe: (p, me) => withLock_(() => {
-    const s = rows_('PushSubs').find(x => x.endpoint === String(p.endpoint || '') && x.user_id === me.user_id);
-    if (s) remove_('PushSubs', 'sub_id', s.sub_id);
+    rows_('PushSubs').filter(x => x.endpoint === String(p.endpoint || '') && x.user_id === me.user_id).forEach(s => remove_('PushSubs', 'sub_id', s.sub_id));
     return true;
   }),
 
@@ -2224,13 +2226,11 @@ function pushTick() {
     if (msgNext && msgNext < soonest) soonest = Math.max(now + 30, msgNext);
     props_().setProperty('PUSH_NEXT', String(soonest));
     if (!send.length) return;
-    const reqs = send.map(s => pushRequest_(s.endpoint));
-    const res = UrlFetchApp.fetchAll(reqs);
-    res.forEach((r, i) => {
-      const code = r.getResponseCode();
-      if (code === 404 || code === 410) remove_('PushSubs', 'sub_id', send[i].sub_id); // الجهاز ألغى الاشتراك
-      else if (code >= 400) update_('PushSubs', 'sub_id', send[i].sub_id, { fails: Number(send[i].fails || 0) + 1 });
+    sendPush_(send).forEach(({ sub, code }) => {
+      if (code === 404 || code === 410) remove_('PushSubs', 'endpoint', sub.endpoint); // الجهاز ألغى الاشتراك
+      else if (code >= 400) update_('PushSubs', 'sub_id', sub.sub_id, { fails: Number(sub.fails || 0) + 1 });
     });
+    SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
 }
 
@@ -2244,6 +2244,12 @@ function markedSince_(user_id, prayer, sinceSec) {
 function installPushTrigger() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'pushTick').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('pushTick').timeBased().everyMinutes(1).create();
+}
+
+// يرسل إشعارًا واحدًا لكل جهاز حتى لو متسجل أكتر من مرة بنفس العنوان (الطابور بيتملي لكل صف، فأي مفتاح مع الجهاز يلاقي النص)
+function sendPush_(subs) {
+  const seen = {}, one = subs.filter(s => !seen[s.endpoint] && (seen[s.endpoint] = 1));
+  return UrlFetchApp.fetchAll(one.map(s => pushRequest_(s.endpoint))).map((r, i) => ({ sub: one[i], code: r.getResponseCode() }));
 }
 
 // إشعار بلا محتوى (لا يحتاج تشفيرًا): عامل الخدمة يسحب النص بمفتاح الجهاز
@@ -2397,7 +2403,7 @@ function pushClassNow_(class_id, item) {
     const subs = rows_('PushSubs').filter(s => { const u = users[s.user_id]; return u && !inactive_(u) && u.role === 'student' && String(u.class_id) === String(class_id); });
     if (!subs.length) return;
     subs.forEach(s => queuePush_(s.sub_id, item));
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 // ينهي الجلسة ويحسب الحضور والنجوم (يُستدعى والقفل محجوز)
@@ -2507,7 +2513,7 @@ Object.assign(ACTIONS, {
     if (!subs.length) return { sent: false }; // الطفل ما فعّلش الإشعارات
     const girl = String(kid.gender || '') === 'f', first = String(kid.name || '').split(' ')[0];
     const item = { kind: 'live', title: (first ? first + '، ' : '') + 'المحاضرة شغالة دلوقتي 🎙️', body: s.title + ' — ' + (girl ? 'ادخلي' : 'ادخل') + ' بسرعة، المعلمة مستنياك', url: '/kid/live/' };
-    try { subs.forEach(x => queuePush_(x.sub_id, item)); UrlFetchApp.fetchAll(subs.map(x => pushRequest_(x.endpoint))); } catch (e) { console.error(e); }
+    try { subs.forEach(x => queuePush_(x.sub_id, item)); sendPush_(subs); } catch (e) { console.error(e); }
     return { sent: true };
   },
 
@@ -2746,7 +2752,7 @@ function notifyZikrReview_(me, text) {
     if (!subs.length) return;
     const item = { kind: 'review', title: 'ذكر جديد ينتظر المراجعة', body: String(text).replace(/\s+/g, ' ').slice(0, 90), url: '/teacher/prayer-content/' };
     subs.forEach(s => queuePush_(s.sub_id, item));
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 const ZIKR_ID = /^z[0-9a-f-]{8}$/;
@@ -2881,7 +2887,7 @@ function notifyNewStudent_(me, class_id, name, gender) {
     if (!subs.length) return;
     const item = { kind: 'newkid', title: gender === 'f' ? 'طالبة جديدة في فصلكِ 🌟' : 'طالب جديد في فصلكِ 🌟', body: String(name).slice(0, 40) + (cls ? ' — ' + String(cls.name).slice(0, 30) : ''), url: '/teacher/students/' };
     subs.forEach(s => queuePush_(s.sub_id, item));
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 function cleanClassName_(v) { const n = String(v || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (!n) throw new Error('اكتبي اسم الفصل'); return n; }
@@ -3073,7 +3079,7 @@ function notifyAzkarRelease_(classIds) {
     const subs = rows_('PushSubs').filter(s => { const u = users[s.user_id]; return u && !inactive_(u) && u.role === 'student' && fresh.indexOf(String(u.class_id)) >= 0; });
     if (!subs.length) return;
     subs.forEach(s => queuePush_(s.sub_id, { kind: 'azn', idx: Math.floor(Math.random() * 3) }));
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 
@@ -3430,7 +3436,7 @@ function notifyRelease_(kind, classIds) {
         ? { kind: 'rel', title: f ? 'دعاء جديد ينتظركِ 🤲' : 'دعاء جديد ينتظرك 🤲', body: f ? 'افتحي أدعية اليوم وتعلّميه' : 'افتح أدعية اليوم وتعلّمه', url: '/kid/duas/' }
         : { kind: 'rel', title: f ? 'حديث جديد ينتظركِ 🌿' : 'حديث جديد ينتظرك 🌿', body: f ? 'افتحي الأحاديث واحفظيه' : 'افتح الأحاديث واحفظه', url: '/kid/hadith/' });
     });
-    UrlFetchApp.fetchAll(subs.map(s => pushRequest_(s.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 
@@ -3528,7 +3534,7 @@ function weeklyDigest() {
       kids.forEach(k => queuePush_(s.sub_id, digestItem_(k, memo[k.user_id] || (memo[k.user_id] = digestFor_(k.user_id)))));
       send.push(s);
     });
-    if (send.length) UrlFetchApp.fetchAll(send.map(s => pushRequest_(s.endpoint)));
+    if (send.length) sendPush_(send);
     return send.length;
   } finally { lock.releaseLock(); }
 }
@@ -4277,7 +4283,7 @@ function pushUsers_(ids, item) {
     const subs = rows_('PushSubs').filter(x => set[x.user_id]);
     if (!subs.length) return;
     subs.forEach(x => queuePush_(x.sub_id, item));
-    UrlFetchApp.fetchAll(subs.map(x => pushRequest_(x.endpoint)));
+    sendPush_(subs);
   } catch (e) { console.error(e); }
 }
 // لينك: https بس، من غير مسافات ولا علامات HTML، و٥٠٠ حرف على الأكثر

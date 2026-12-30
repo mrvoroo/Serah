@@ -37,7 +37,7 @@ function boot() {
   const ss = { getSheetByName: (n) => sheets[n] || null, insertSheet: mkSheet, getId: () => 'x', getSheets: () => Object.values(sheets) };
   const driveNames = {}, trashed = [];
   const env = {
-    SpreadsheetApp: { openById: () => ss },
+    SpreadsheetApp: { openById: () => ss, flush: () => { lock.flushed = lock.held; } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, setProperties: (o) => { Object.keys(o).forEach(k => { props[k] = String(o[k]); }); }, deleteProperty: (k) => { delete props[k]; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 },
@@ -56,7 +56,7 @@ function boot() {
     ContentService: { createTextOutput: (t) => ({ setMimeType: () => JSON.parse(t) }), MimeType: { JSON: 1 } },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
     // القفل يُحاكى بحالة «محجوز»: طلب متداخل أثناء قسم حرج لا يحصل عليه (كطلب متزامن ينتظر)
-    LockService: { getScriptLock: () => ({ tryLock: () => (lock.held ? false : (lock.held = 1, true)), waitLock() { if (lock.held) throw new Error('lock busy'); lock.held = 1; }, releaseLock() { lock.held = 0; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => (lock.held ? false : (lock.held = 1, true)), waitLock() { if (lock.held) throw new Error('lock busy'); lock.held = 1; }, releaseLock() { lock.held = 0; lock.clean = lock.flushed; lock.flushed = 0; } }) },
     ScriptApp: { getProjectTriggers: () => [{ getHandlerFunction: () => 'pollTelegram' }], getOAuthToken: () => 't', getService: () => ({ getUrl: () => 'u' }) },
     UrlFetchApp: { fetchAll: (reqs) => reqs.map(q => { fetches.push({ url: q.url, opts: q }); return { getResponseCode: () => (/gone/.test(q.url) ? 410 : 201) }; }), fetch: (url, opts) => {
       fetches.push({ url, opts });
@@ -1405,6 +1405,22 @@ test('الإشعارات: جهاز واحد = اشتراك واحد (نفس ال
   t.props.PUSH_LAST = String(now - 300);
   t.g.pushTick();
   assert.deepStrictEqual(t.call('pullNotices', { key: r.data.key }).data.items, [{ kind: 'p:dhuhr', idx: 4, ts: now - 30 }]);
+});
+
+test('الإشعارات: جهاز متسجل مرتين بنفس العنوان يوصله إشعار واحد، والتسجيل التالي ينضّف المكرر', () => {
+  const t = setup();
+  const k = t.login({ class_code: 'SERAH1', user_id: 'S1', pin: '1111' });
+  const now = Math.floor(Date.now() / 1000), endpoint = 'https://web.push.apple.com/dup', plan = [[now - 30, 'pre:asr', 2], [now + 570, 'p:asr', 2]];
+  const a = t.call('pushSubscribe', { endpoint, plan, device: 'PHONE0000001' }, k).data.key;
+  assert.ok(t.lock.clean, 'flush قبل فك القفل');
+  const row = t.g.rows_('PushSubs')[0], b = 'b'.repeat(64);
+  t.g.append_('PushSubs', { ...row, sub_id: 'PSdup', pull_key: b }); // تسجيلين متزامنين
+  t.props.PUSH_LAST = String(now - 300); t.props.PUSH_NEXT = '0'; t.fetches.length = 0;
+  t.g.pushTick();
+  assert.strictEqual(t.fetches.filter(f => /apple/.test(f.url)).length, 1, 'إشعار واحد للجهاز');
+  [a, b].forEach(key => assert.deepStrictEqual(t.call('pullNotices', { key }).data.items.map(x => x.kind), ['pre:asr'], 'أي مفتاح مع الجهاز يلاقي النص'));
+  assert.strictEqual(t.call('pushSubscribe', { endpoint, plan, device: 'PHONE0000001' }, k).data.key, a);
+  assert.strictEqual(t.g.rows_('PushSubs').length, 1);
 });
 
 test('الإشعارات: التذكيرات غير الصلاة متوزعة (٤٥ دقيقة بينها، و٢٠ دقيقة بعيد عن تنبيهات الصلاة)', () => {

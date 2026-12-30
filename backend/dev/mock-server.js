@@ -27,7 +27,7 @@ function boot() {
   // ملفات التلاوة في الذاكرة (تُسمع عبر audioChunk كأنها على درايف)
   const files = {}; let fileN = 0;
   const env = {
-    SpreadsheetApp: { openById: () => ss },
+    SpreadsheetApp: { openById: () => ss, flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, setProperties: (o) => { Object.keys(o).forEach(k => { props[k] = String(o[k]); }); }, deleteProperty: (k) => { delete props[k]; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 },

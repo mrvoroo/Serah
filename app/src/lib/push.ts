@@ -70,6 +70,15 @@ function deviceId() {
   } catch { return ""; }
 }
 
+// كل اللي بيغيّر تسجيل الجهاز يمشي ورا بعضه: الإطار وصفحة الصلاة بيزامنوا في نفس اللحظة،
+// وطلبين متزامنين كانوا بيسجلوا الجهاز مرتين فيوصله كل إشعار مرتين
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+  const p = queue.then(fn);
+  queue = p.catch(() => {});
+  return p;
+}
+
 async function send(sub: PushSubscription, prefs: NotifyPrefs, girl: boolean) {
   const plan = buildPlan(loadPlace(), prefs, girl);
   const r = await api<{ key: string }>("pushSubscribe", { endpoint: sub.endpoint, plan, prefs: { tasks: prefs.tasks }, device: deviceId() });
@@ -80,14 +89,16 @@ async function send(sub: PushSubscription, prefs: NotifyPrefs, girl: boolean) {
 export async function enablePush(girl: boolean): Promise<PushState> {
   const perm = await Notification.requestPermission();
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    const { publicKey } = await api<{ publicKey: string }>("pushConfig");
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
-  }
-  await send(sub, loadPrefs(), girl);
-  return "on";
+  return inTurn(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { publicKey } = await api<{ publicKey: string }>("pushConfig");
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+    }
+    await send(sub, loadPrefs(), girl);
+    return "on" as const;
+  });
 }
 
 export async function disablePush() {
@@ -102,7 +113,8 @@ export async function disablePush() {
 
 // يحدّث جدول المواعيد (١٤ يومًا) عند فتح أي شاشة: مرة كل ١٢ ساعة، أو فورًا عند تغيير التفضيلات أو الموقع،
 // أو لو الحساب اتغير، أو مفتاح الجهاز ضاع (من غيره كل الإشعارات بتوصل من غير نص)
-export async function syncPush(girl: boolean, force = false) {
+export const syncPush = (girl: boolean, force = false) => inTurn(() => syncNow(girl, force));
+async function syncNow(girl: boolean, force: boolean) {
   try {
     if (viewAsInfo() || sandboxActive() || (await pushState()) !== "on") return; // «عرض كـ» والتجربة ما يلمسوش إشعارات صاحب الجهاز
     const [at, uid] = (localStorage.getItem(SYNC_KEY) || "").split(":");

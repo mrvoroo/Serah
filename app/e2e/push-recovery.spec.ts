@@ -13,7 +13,7 @@ type Shown = { title: string; body: string; tag: string; silent?: boolean; data:
 type Item = Record<string, unknown>;
 
 // يشغّل public/sw.js الحقيقي ببيئة وهمية: تخزين الجهاز، ورد الخلفية، والإشعارات الظاهرة
-function worker(store: Record<string, unknown>, pull: () => Item[] | Error) {
+function worker(store: Record<string, unknown>, pull: () => Item[] | Error, ios = false) {
   const on: Record<string, (e: unknown) => void> = {}, shown = new Map<string, Shown>(), log: Shown[] = [];
   let pulls = 0;
   const cache = {
@@ -25,8 +25,8 @@ function worker(store: Record<string, unknown>, pull: () => Item[] | Error) {
     clients: { matchAll: async () => [], claim: async () => {} },
     registration: {
       scope: "https://imuntaha.com/",
-      getNotifications: async () => [...shown.values()],
-      showNotification: async (title: string, o: Omit<Shown, "title">) => { const n = { title, ...o }; shown.set(o.tag, n); log.push(n); },
+      getNotifications: async () => [...shown.entries()].map(([k, n]) => ({ ...n, close: () => shown.delete(k) })),
+      showNotification: async (title: string, o: Omit<Shown, "title">) => { const n = { title, ...o }; shown.set(ios ? `${o.tag}#${log.length}` : o.tag, n); log.push(n); },
     },
   };
   vm.runInNewContext(readFileSync(join(__dirname, "../public/sw.js"), "utf8"), {
@@ -66,6 +66,15 @@ test("عامل الخدمة: كل الأنواع بتظهر بنصها", async (
   expect(w.shown.size).toBe(9);
   expect(new Set(w.log.map((n) => n.title + n.body)).size).toBe(9);
   expect(w.log.slice(-2).map((n) => n.body)).toEqual([salah.reminders.dhikr[2].text, salah.reminders.dhikr[11].text]);
+});
+
+test("عامل الخدمة: إشعارين لنفس الموعد في نفس اللحظة على آيفون (ما بيستبدلش بالعلامة) يفضل منهم واحد", async ({}, info) => {
+  only(info.project.name);
+  const ts = Math.floor(Date.now() / 1000), queue: Item[] = [{ kind: "pre:dhuhr", idx: 0, ts }];
+  const w = worker({ cfg: CFG, texts: TEXTS, plan: [[ts, "pre:dhuhr", 0]] }, () => queue.splice(0, 1), true);
+  await Promise.all([w.push(), w.push()]);
+  expect(w.log).toHaveLength(2);
+  expect(w.shown.size).toBe(1);
 });
 
 test("عامل الخدمة: لو السحب فشل مرة بيحاول تاني ويعرض النص الصحيح", async ({}, info) => {
@@ -146,4 +155,13 @@ test("انتهاء مدة الدخول (٣٠ يوم) ما يكسرش إشعار�
   await page.goto("/Serah/kid/");
   await page.waitForURL(/\/Serah\/$/);
   await expect.poll(() => state(page)).toEqual({ sub: false, cfg: false });
+});
+
+test("صفحة الصلاة والإطار بيزامنوا مع بعض: تسجيل واحد بس للجهاز", async ({ page }, info) => {
+  chromeOnly(info.project.name);
+  const calls = await device(page, KID);
+  await page.goto("/Serah/kid/prayer/");
+  await expect.poll(() => calls.filter((a) => a === "pushSubscribe").length).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  expect(calls.filter((a) => a === "pushSubscribe")).toHaveLength(1);
 });
