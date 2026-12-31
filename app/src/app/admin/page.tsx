@@ -94,6 +94,8 @@ export default function AdminHome() {
 
       <Link href="/admin/sections-order/" className={cn(card, "flex items-center gap-3 font-bold transition active:scale-[0.98]")}><Icon3D name="clipboard" size={40} /><span className="flex-1">ترتيب الأقسام<span className="block text-sm font-normal text-muted-foreground">رتّب أقسام الرئيسية عند الأطفال وأولياء الأمور والمعلمات والأدمن</span></span><ArrowLeft className="size-5" /></Link>
 
+      <Link href="/admin/about/" className={cn(card, "flex items-center gap-3 font-bold transition active:scale-[0.98]")}><Icon3D name="sparkles" size={40} /><span className="flex-1">تعديل من نحن<span className="block text-sm font-normal text-muted-foreground">إظهار عبدالله أو إخفاؤه، ولينكات ورقم التواصل</span></span><ArrowLeft className="size-5" /></Link>
+
       {/* معاينة سريعة بعين كل دور */}
       <section aria-labelledby="viewas-h" className={card}>
         <h2 id="viewas-h" className="mb-3 font-heading text-lg font-extrabold">افتح المنصة كـ…</h2>

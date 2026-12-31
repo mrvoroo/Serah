@@ -161,7 +161,7 @@ test("صفحة «من نحن»: م. احمد وحده (عبد الله مخفي)
   await expect(page).toHaveURL(/\/about\/$/);
   await expect(page.getByRole("heading", { name: "م. احمد أشرف" })).toBeVisible();
   expect(await page.content()).not.toMatch(/عبد ?الله|abdullah/i); // النص والبيانات المنظمة
-  for (const gone of ["/about/abdullah/", "/about/abdullah.jpg", "/about/team.jpg"]) expect((await page.request.get("/Serah" + gone)).status()).toBe(404);
+  for (const gone of ["/about/abdullah.jpg", "/about/team.jpg"]) expect((await page.request.get("/Serah" + gone)).status()).toBe(404);
   await page.getByRole("link", { name: "الصفحة الشخصية: م. احمد أشرف" }).click();
   await expect(page).toHaveURL(/\/about\/ahmad\/$/);
   await expect(page.getByText("جامعة الملك سعود").first()).toBeVisible();

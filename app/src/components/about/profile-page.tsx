@@ -24,7 +24,7 @@ export function AvatarCircle({ src, name, className, position = "center" }: { sr
     <span className={`grid place-items-center bg-[radial-gradient(circle_at_40%_30%,#5B3FE0,#1A0F45)] font-ruqaa text-7xl text-[#FFD57A] ${className ?? ""}`}>{name.slice(0, 1)}</span>
   ) : (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={`${base}${src}`} alt={name} onError={() => setFailed(true)} className={`bg-white object-cover ${className ?? ""}`} style={{ objectPosition: position }} />
+    <img src={src.includes("/_next/") ? src : `${base}${src}`} alt={name} onError={() => setFailed(true)} className={`bg-white object-cover ${className ?? ""}`} style={{ objectPosition: position }} />
   );
 }
 

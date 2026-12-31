@@ -5,7 +5,7 @@
  */
 
 // رقم النسخة: يزيده سكربت النشر (deploy.ps1) تلقائيًا، ويرجع مع ping للتأكد أن الموقع على أحدث نسخة
-const VERSION = 50;
+const VERSION = 51;
 
 /* ============ 1) هيكل الجداول ============ */
 const SCHEMA = {
@@ -5031,6 +5031,57 @@ Object.assign(ACTIONS, {
       props_().setProperty('HOME_ORDER', JSON.stringify(all));
       return all;
     });
+  }
+});
+
+/* ============ «من نحن»: إظهار عبد الله وطرق التواصل ============
+ * ABOUT = { abdullah: true/false, people: { ahmad: { links: [{ type, value, label, on }], phone: { iso, code, num, on, wa, call } }, abdullah: {…} } }
+ * aboutInfo مفتوح للزوار: المخفي (لينك أو رقم أو عبد الله نفسه) ما بيخرجش منه أبدًا. null = لسه ما اتحفظش، والواجهة تعرض الأساسي. */
+Object.assign(POLICY, { aboutInfo: { min: null }, aboutAdmin: { min: 'superadmin' }, aboutSave: { min: 'superadmin', write: 1, audit: 1 } });
+const ABOUT_TYPES = ['portfolio', 'email', 'linkedin', 'instagram', 'youtube', 'tiktok', 'x', 'facebook', 'github', 'link'];
+function about_() { try { const o = JSON.parse(prop_('ABOUT') || 'null'); return o && o.people ? o : null; } catch (e) { return null; } }
+function aboutPublic_(per) {
+  const ph = per.phone || {};
+  return { links: (per.links || []).filter(l => l.on).map(l => ({ type: l.type, value: l.value, label: l.label })),
+    phone: ph.on && ph.num ? { code: ph.code, num: ph.num, wa: !!ph.wa, call: !!ph.call } : null };
+}
+function aboutPerson_(o) {
+  o = o && typeof o === 'object' ? o : {};
+  const links = (Array.isArray(o.links) ? o.links : []).slice(0, 12).map(l => {
+    l = l || {};
+    const type = String(l.type || ''), label = String(l.label || '').replace(/[<>]/g, '').trim().slice(0, 30);
+    let value = String(l.value || '').trim();
+    if (ABOUT_TYPES.indexOf(type) < 0) throw new Error('نوع اللينك غير معروف');
+    if (!value) throw new Error('فيه لينك فاضي: اكتبه أو امسحه');
+    if (type === 'email') { if (value.length > 120 || !/^[^\s@<>"'?&]+@[^\s@<>"'?&]+\.[a-z]{2,}$/i.test(value)) throw new Error('الإيميل مش مظبوط: ' + value.slice(0, 60)); }
+    else {
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) value = 'https://' + value;
+      // https بس: لينك javascript: أو data: ممكن يشغّل كود عند الزائر
+      if (value.length > 400 || !/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:\d+)?([\/?#][^\s<>"'`]*)?$/i.test(value)) throw new Error('اللينك مش مظبوط (لازم يبدأ بـ https): ' + value.slice(0, 60));
+    }
+    return { type, value, label, on: !!l.on };
+  });
+  const p = o.phone && typeof o.phone === 'object' ? o.phone : {};
+  const digits = (x) => String(x || '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\s()+-]/g, '');
+  const code = digits(p.code), num = digits(p.num).replace(/^0+/, ''), on = !!p.on;
+  if (num || on) {
+    if (!/^[1-9]\d{0,3}$/.test(code)) throw new Error('اختار الدولة');
+    if (!/^\d{5,13}$/.test(num) || (code + num).length > 15) throw new Error('رقم التواصل مش مظبوط');
+    if (on && !p.wa && !p.call) throw new Error('اختار واتساب أو اتصال، أو اخفي الرقم');
+  }
+  return { links, phone: { iso: /^[A-Z]{2}$/.test(String(p.iso || '')) ? p.iso : '', code, num, on, wa: !!p.wa, call: !!p.call } };
+}
+Object.assign(ACTIONS, {
+  aboutInfo: () => {
+    const a = about_(); if (!a) return null;
+    return { ahmad: aboutPublic_(a.people.ahmad || {}), abdullah: a.abdullah ? aboutPublic_(a.people.abdullah || {}) : null };
+  },
+  aboutAdmin: () => about_(),
+  aboutSave: (p) => {
+    const w = p.people || {}, a = { abdullah: p.abdullah === true, people: { ahmad: aboutPerson_(w.ahmad), abdullah: aboutPerson_(w.abdullah) } };
+    const s = JSON.stringify(a);
+    if (s.length > 8000) throw new Error('اللينكات طويلة جدًا، قلّلها شوية'); // حد Script Property الواحدة ٩ كيلوبايت
+    return withLock_(() => { props_().setProperty('ABOUT', s); return a; });
   }
 });
 
